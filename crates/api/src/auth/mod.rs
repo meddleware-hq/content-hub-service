@@ -316,6 +316,8 @@ impl Authenticator {
 
 /// Make ring the process's rustls provider (the one TLS stack of the service; idempotent).
 pub fn install_crypto_provider() {
+    // rustls 0.23.48 deprecates the ring provider (no hybrid post-quantum key exchange); ring stays for static musl builds without a C toolchain (FU-0283).
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 

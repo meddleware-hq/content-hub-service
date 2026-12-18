@@ -30,6 +30,8 @@ pub const MAX_REPLY: usize = 64 * 1024;
 
 /// Install ring as rustls' process-wide crypto provider (once; later calls do nothing).
 pub fn install_crypto_provider() {
+    // rustls 0.23.48 deprecates the ring provider (no hybrid post-quantum key exchange); ring stays for static musl builds without a C toolchain (FU-0283).
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
