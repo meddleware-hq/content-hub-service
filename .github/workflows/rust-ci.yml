@@ -83,7 +83,7 @@ jobs:
 
       # Coverage figure (RUST lens): printed to the job summary; informational, not a gate.
       - name: Install cargo-llvm-cov and cargo-cyclonedx
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-llvm-cov@0.9.1,cargo-cyclonedx@0.5.9
 
@@ -155,7 +155,7 @@ jobs:
 
       # The route-exposure and vectors checks need no database (each process starts with a pool that is never
       # used); the data contract joins when the routes are implemented.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
 
