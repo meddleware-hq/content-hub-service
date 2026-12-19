@@ -1234,7 +1234,7 @@ dependencies = [
 [[package]]
 name = "meddleware-identity"
 version = "0.0.1"
-source = "git+https://github.com/meddleware-org/identity-contract?tag=v0.0.7#8d81e1d17dc38d02e9cbb6f1876835a3365e7214"
+source = "git+https://github.com/meddleware-hq/identity-contract?tag=v0.0.7#8d81e1d17dc38d02e9cbb6f1876835a3365e7214"
 dependencies = [
  "base64 0.23.1",
  "ring",

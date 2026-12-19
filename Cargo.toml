@@ -14,7 +14,7 @@ edition = "2024"
 rust-version = "1.94"
 # The licence of every Meddleware repository.
 license = "0BSD"
-repository = "https://github.com/meddleware-org/content-hub-service"
+repository = "https://github.com/meddleware-hq/content-hub-service"
 # Never published to crates.io: the hub ships as a container image.
 publish = false
 
@@ -28,7 +28,7 @@ content-hub-worker = { path = "crates/worker" }
 
 # The platform's identity contract in Rust (ID and logout tokens, discovery, PKCE, AuthZEN), shared with link-in-bio-service. A git tag, not crates.io (the crate is not
 # published), so the exact commit is fixed by Cargo.lock and deny.toml names this one repository as an allowed git source.
-meddleware-identity = { git = "https://github.com/meddleware-org/identity-contract", tag = "v0.0.7" }
+meddleware-identity = { git = "https://github.com/meddleware-hq/identity-contract", tag = "v0.0.7" }
 
 # PostgreSQL: SQLx with compile-time-checked queries (offline metadata in .sqlx/), rustls on the ring provider,
 # `verify-full` only. No MySQL/SQLite drivers and no `any` driver.
