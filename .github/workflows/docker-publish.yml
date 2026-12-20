@@ -172,7 +172,7 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: |
-            quay.io/${{ vars.QUAY_NAMESPACE || 'meddleware-org' }}/${{ env.IMAGE }}
+            quay.io/${{ vars.QUAY_NAMESPACE || 'meddleware' }}/${{ env.IMAGE }}
             docker.io/${{ vars.DOCKERHUB_NAMESPACE || 'meddleware' }}/${{ env.IMAGE }}
           tags: |
             type=semver,pattern={{version}}
@@ -204,9 +204,9 @@ jobs:
             VERSION=${{ steps.meta.outputs.version }}
             VENDOR=${{ vars.VENDOR || 'Meddleware' }}
             DESCRIPTION=${{ vars.DESCRIPTION || 'Content hub: canonical posts, roadmap and publishing queue (admin, public, worker).' }}
-            SOURCE_URL=${{ vars.SOURCE_URL || 'https://github.com/meddleware-org/content-hub-service' }}
-            DOCUMENTATION_URL=${{ vars.DOCUMENTATION_URL || 'https://github.com/meddleware-org/content-hub-service#readme' }}
-            IMAGE_URL=${{ vars.IMAGE_URL || 'https://quay.io/meddleware-org/content-hub-service' }}
+            SOURCE_URL=${{ vars.SOURCE_URL || 'https://github.com/meddleware-hq/content-hub-service' }}
+            DOCUMENTATION_URL=${{ vars.DOCUMENTATION_URL || 'https://github.com/meddleware-hq/content-hub-service#readme' }}
+            IMAGE_URL=${{ vars.IMAGE_URL || 'https://quay.io/meddleware/content-hub-service' }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -241,14 +241,14 @@ jobs:
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: quay.io
-          username: ${{ secrets.QUAY_USERNAME }}
+          username: ${{ vars.QUAY_USERNAME }}
           password: ${{ secrets.QUAY_TOKEN }}
 
       - name: Log in to Docker Hub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # --all keeps the image manifest and its provenance attestation. The per-architecture tags are
@@ -256,7 +256,7 @@ jobs:
       - name: Push the architecture image
         env:
           ARCH: ${{ matrix.arch }}
-          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware-org' }}
+          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware' }}
           DOCKERHUB_NS: ${{ vars.DOCKERHUB_NAMESPACE || 'meddleware' }}
           SHA: ${{ github.sha }}
         run: |
@@ -287,14 +287,14 @@ jobs:
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: quay.io
-          username: ${{ secrets.QUAY_USERNAME }}
+          username: ${{ vars.QUAY_USERNAME }}
           password: ${{ secrets.QUAY_TOKEN }}
 
       - name: Log in to Docker Hub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # The release tags: the full version, and major.minor; `latest` only for stable tags.
@@ -303,7 +303,7 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: |
-            quay.io/${{ vars.QUAY_NAMESPACE || 'meddleware-org' }}/${{ env.IMAGE }}
+            quay.io/${{ vars.QUAY_NAMESPACE || 'meddleware' }}/${{ env.IMAGE }}
             docker.io/${{ vars.DOCKERHUB_NAMESPACE || 'meddleware' }}/${{ env.IMAGE }}
           tags: |
             type=semver,pattern={{version}}
@@ -317,7 +317,7 @@ jobs:
       - name: Merge multi-arch manifests
         id: merge
         env:
-          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware-org' }}
+          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware' }}
           DOCKERHUB_NS: ${{ vars.DOCKERHUB_NAMESPACE || 'meddleware' }}
           SHA: ${{ github.sha }}
           TAGS: ${{ steps.meta.outputs.tags }}
@@ -361,7 +361,7 @@ jobs:
       - name: Scan the published image (fail on fixable CRITICAL/HIGH)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: quay.io/${{ vars.QUAY_NAMESPACE || 'meddleware-org' }}/${{ env.IMAGE }}@${{ steps.merge.outputs.digest }}
+          image-ref: quay.io/${{ vars.QUAY_NAMESPACE || 'meddleware' }}/${{ env.IMAGE }}@${{ steps.merge.outputs.digest }}
           severity: CRITICAL,HIGH
           exit-code: "1"
           ignore-unfixed: true
@@ -375,7 +375,7 @@ jobs:
       - name: Sign images (keyless)
         env:
           DIGEST: ${{ steps.merge.outputs.digest }}
-          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware-org' }}
+          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware' }}
           DOCKERHUB_NS: ${{ vars.DOCKERHUB_NAMESPACE || 'meddleware' }}
         run: |
           cosign sign --yes "quay.io/${QUAY_NS}/${IMAGE}@${DIGEST}"
@@ -385,7 +385,7 @@ jobs:
       - name: Generate SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: quay.io/${{ vars.QUAY_NAMESPACE || 'meddleware-org' }}/${{ env.IMAGE }}@${{ steps.merge.outputs.digest }}
+          image: quay.io/${{ vars.QUAY_NAMESPACE || 'meddleware' }}/${{ env.IMAGE }}@${{ steps.merge.outputs.digest }}
           format: spdx-json
           output-file: sbom.spdx.json
           upload-artifact: false
@@ -398,7 +398,7 @@ jobs:
       - name: Attest SBOMs (keyless)
         env:
           DIGEST: ${{ steps.merge.outputs.digest }}
-          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware-org' }}
+          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware' }}
           DOCKERHUB_NS: ${{ vars.DOCKERHUB_NAMESPACE || 'meddleware' }}
         run: |
           for ref in "quay.io/${QUAY_NS}/${IMAGE}@${DIGEST}" "docker.io/${DOCKERHUB_NS}/${IMAGE}@${DIGEST}"; do
@@ -412,7 +412,7 @@ jobs:
       - name: Attest build provenance (quay.io)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: quay.io/${{ vars.QUAY_NAMESPACE || 'meddleware-org' }}/${{ env.IMAGE }}
+          subject-name: quay.io/${{ vars.QUAY_NAMESPACE || 'meddleware' }}/${{ env.IMAGE }}
           subject-digest: ${{ steps.merge.outputs.digest }}
           push-to-registry: true
 
@@ -426,7 +426,7 @@ jobs:
       - name: Summary
         run: |
           echo "Published & signed @ digest: ${{ steps.merge.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Verify: cosign verify --certificate-identity-regexp '^https://github.com/meddleware-org/content-hub-service/\\.github/workflows/docker-publish\\.yml@refs/tags/v' --certificate-oidc-issuer https://token.actions.githubusercontent.com <image>@<digest>" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verify: cosign verify --certificate-identity-regexp '^https://github.com/meddleware-hq/content-hub-service/\\.github/workflows/docker-publish\\.yml@refs/tags/v' --certificate-oidc-issuer https://token.actions.githubusercontent.com <image>@<digest>" >> "$GITHUB_STEP_SUMMARY"
 
   # ── Dry run: the same merge and scan, against a throwaway registry on the runner ──
   # Proves, without a credential and without touching quay.io or Docker Hub, that the two native
@@ -548,7 +548,7 @@ jobs:
         env:
           DIGEST: ${{ needs.merge-docker-public.outputs.digest }}
           TAGS: ${{ steps.meta.outputs.tags }}
-          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware-org' }}
+          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware' }}
           PRIVATE_REGISTRY: ${{ vars.PRIVATE_REGISTRY || 'registry.meddleware.co.uk' }}
           PRIVATE_NAMESPACE: ${{ vars.PRIVATE_NAMESPACE || 'meddleware-org' }}
         run: |

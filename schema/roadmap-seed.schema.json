@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/meddleware-org/content-hub-service/schema/roadmap-seed.schema.json",
+  "$id": "https://github.com/meddleware-hq/content-hub-service/schema/roadmap-seed.schema.json",
   "title": "Content hub roadmap seed",
   "description": "Seed data imported by `content-hub seed --path <file>` (content-hub-service). internal_* fields are admin-only; public_* fields are what the public roadmap and feeds may show. Keys are stable identifiers; the import is an idempotent upsert by key.",
   "type": "object",

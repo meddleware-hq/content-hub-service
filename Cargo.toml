@@ -8,13 +8,13 @@ members = ["crates/core", "crates/store", "crates/publish", "crates/api", "crate
 
 # Fields every crate inherits, so a release changes one version in one place.
 [workspace.package]
-version = "0.0.15"
+version = "0.0.16"
 edition = "2024"
 # The dependency graph's floor (sqlx 0.9 needs 1.94; checked in CI by the `msrv` job).
 rust-version = "1.94"
 # The licence of every Meddleware repository.
 license = "0BSD"
-repository = "https://github.com/meddleware-org/content-hub-service"
+repository = "https://github.com/meddleware-hq/content-hub-service"
 # Never published to crates.io: the hub ships as a container image.
 publish = false
 
@@ -28,7 +28,7 @@ content-hub-worker = { path = "crates/worker" }
 
 # The platform's identity contract in Rust (ID and logout tokens, discovery, PKCE, AuthZEN), shared with link-in-bio-service. A git tag, not crates.io (the crate is not
 # published), so the exact commit is fixed by Cargo.lock and deny.toml names this one repository as an allowed git source.
-meddleware-identity = { git = "https://github.com/meddleware-org/identity-contract", tag = "v0.0.7" }
+meddleware-identity = { git = "https://github.com/meddleware-hq/identity-contract", tag = "v0.0.10" }
 
 # PostgreSQL: SQLx with compile-time-checked queries (offline metadata in .sqlx/), rustls on the ring provider,
 # `verify-full` only. No MySQL/SQLite drivers and no `any` driver.
@@ -44,30 +44,30 @@ sqlx = { version = "=0.9.1", default-features = false, features = [
 ] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "tower-log"] }
 tower = { version = "=0.5.3", default-features = false, features = ["util", "limit", "timeout"] }
-tokio = { version = "=1.54.1", default-features = false }
+tokio = { version = "=1.54.2", default-features = false }
 clap = { version = "=4.6.10", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 thiserror = "=2.0.21"
-tracing = "=0.1.44"
-tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["fmt", "json", "env-filter", "ansi"] }
+tracing = "=0.1.45"
+tracing-subscriber = { version = "=0.3.24", default-features = false, features = ["fmt", "json", "env-filter", "ansi"] }
 url = "=2.5.9"
 time = { version = "=0.3.55", default-features = false, features = ["std", "parsing"] }
 uuid = { version = "=1.29.3", default-features = false, features = ["std", "v4", "serde"] }
-getrandom = "=0.4.3"
-unicode-segmentation = "=1.13.3"
+getrandom = "=0.4.4"
+unicode-segmentation = "=1.14.0"
 unicode-normalization = "=0.1.26"
 base64 = "=0.23.1"
 sha2 = "=0.11.3"
 blake2 = "=0.11.0"
 ring = "=0.17.14"
-rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider", "json", "http2"] }
 utoipa = { version = "=6.0.0", features = ["time", "uuid"] }
 serde-saphyr = "=2.2.0"
 proptest = "=1.12.0"
 # Reads the Atom feed back in a test, so the output is proved well formed and checked against RFC 4287, not only matched as text.
-roxmltree = "=0.21.2"
+roxmltree = "=0.21.3"
 tower-http = { version = "=0.7.1", default-features = false, features = ["timeout", "limit"] }
 
 # Lints every crate inherits through `[lints] workspace = true`.

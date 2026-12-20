@@ -51,9 +51,9 @@ FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872
 ARG VERSION=dev
 ARG VENDOR="Meddleware"
 ARG DESCRIPTION="Content hub: canonical posts, roadmap and publishing queue (admin, public, worker)."
-ARG SOURCE_URL="https://github.com/meddleware-org/content-hub-service"
-ARG DOCUMENTATION_URL="https://github.com/meddleware-org/content-hub-service#readme"
-ARG IMAGE_URL="https://quay.io/meddleware-org/content-hub-service"
+ARG SOURCE_URL="https://github.com/meddleware-hq/content-hub-service"
+ARG DOCUMENTATION_URL="https://github.com/meddleware-hq/content-hub-service#readme"
+ARG IMAGE_URL="https://quay.io/meddleware/content-hub-service"
 
 LABEL org.opencontainers.image.title="content-hub-service" \
       org.opencontainers.image.description="${DESCRIPTION}" \
