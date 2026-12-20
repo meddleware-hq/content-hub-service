@@ -1234,7 +1234,7 @@ dependencies = [
 [[package]]
 name = "meddleware-identity"
 version = "0.0.1"
-source = "git+https://github.com/meddleware-hq/identity-contract?tag=v0.0.7#8d81e1d17dc38d02e9cbb6f1876835a3365e7214"
+source = "git+https://github.com/meddleware-hq/identity-contract?tag=v0.0.10#dfccc692c6be0c70232b6341dc3abbf5eec2f453"
 dependencies = [
  "base64 0.23.1",
  "ring",
@@ -1754,7 +1754,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "969cde0349344dbbf58b5f9badbfb8f806db13969364eb8007c057ef687007d9"
 dependencies = [
  "annotate-snippets",
- "base64 0.23.1",
+ "base64 0.22.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
