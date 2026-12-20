@@ -209,7 +209,7 @@ impl Http {
             .user_agent(concat!(
                 "content-hub/",
                 env!("CARGO_PKG_VERSION"),
-                " (+https://github.com/meddleware-org/content-hub-service)"
+                " (+https://github.com/meddleware-hq/content-hub-service)"
             ))
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()

@@ -2,7 +2,7 @@
 # Fails unless a multi-arch image index is what the release publishes: an OCI/Docker index holding one
 # linux/amd64 and one linux/arm64 image, each with its BuildKit provenance attestation manifest.
 #
-#   bash scripts/check-index.sh <image-ref>        # e.g. quay.io/meddleware-org/content-hub-service@sha256:...
+#   bash scripts/check-index.sh <image-ref>        # e.g. quay.io/meddleware/content-hub-service@sha256:...
 #   INDEX_JSON=<file> bash scripts/check-index.sh   # check a saved `imagetools inspect --raw` instead
 #
 # The release builds each architecture on its own native runner and merges the two per-architecture

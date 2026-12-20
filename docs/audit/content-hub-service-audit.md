@@ -38,7 +38,7 @@ size-guarded); restore drills passed 2026-10-30 from the in-cluster set and from
 **Token formats:** JWT (RS256), `Cf-Access-Jwt-Assertion` header
 **Signing / client credentials:** none held (verification only); the snapshot signing key (C8, a SOPS Secret)
 **Authorization model:** Keto `ContentHub:admin#member@<subject>`
-**Images:** quay.io/meddleware-org/content-hub-service (0.0.2) · docker.io/meddleware/content-hub-service
+**Images:** quay.io/meddleware/content-hub-service (0.0.2) · docker.io/meddleware/content-hub-service
 **Base images:** `rust:1-slim@sha256:4df2ae8c…` (build) · `gcr.io/distroless/cc-debian13:nonroot@sha256:e792ab3d…` (runtime)
 **Runtime user:** 65532 (distroless nonroot)   **Runtime FS:** read-only; no volume
 **Deployed by:** `post-bootstrap/content-hub/` in the operator's instance repository (C9); digest from `config/images.yaml`
