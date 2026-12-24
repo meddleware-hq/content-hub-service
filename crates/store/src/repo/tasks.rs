@@ -234,7 +234,9 @@ pub async fn update(conn: &mut PgConnection, id: i64, f: &TaskFields) -> Result<
     .await?)
 }
 
-/// Upsert by key for the seed import; the status is set directly (an import is not a transition).
+/// Upsert by key for the seed import; the status is set directly (an import is not a transition). The next review date
+/// is the given one on insert and when the interval changes; otherwise the live date is kept, so a re-import never
+/// postpones a review.
 pub async fn upsert(conn: &mut PgConnection, f: &TaskFields, status: &str) -> Result<Task> {
     // The same for an import that sets a task to done.
     let completed: Option<OffsetDateTime> = (status == "done").then(OffsetDateTime::now_utc);
@@ -247,7 +249,9 @@ pub async fn upsert(conn: &mut PgConnection, f: &TaskFields, status: &str) -> Re
                   title = EXCLUDED.title, description = EXCLUDED.description, status = EXCLUDED.status,
                   scheduled_at = EXCLUDED.scheduled_at,
                   completed_at = CASE WHEN EXCLUDED.status = 'done' THEN COALESCE(hub.tasks.completed_at, EXCLUDED.completed_at) END,
-                  review_interval_days = EXCLUDED.review_interval_days, next_review_at = EXCLUDED.next_review_at,
+                  review_interval_days = EXCLUDED.review_interval_days,
+                  next_review_at = CASE WHEN hub.tasks.review_interval_days IS DISTINCT FROM EXCLUDED.review_interval_days
+                                        THEN EXCLUDED.next_review_at ELSE hub.tasks.next_review_at END,
                   entity_gated = EXCLUDED.entity_gated,
                   blocked_reason = CASE WHEN EXCLUDED.status = 'blocked' THEN COALESCE(hub.tasks.blocked_reason, EXCLUDED.blocked_reason) END
            RETURNING *"#,

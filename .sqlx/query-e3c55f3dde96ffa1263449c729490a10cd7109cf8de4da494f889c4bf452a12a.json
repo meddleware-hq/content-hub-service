@@ -1,0 +1,194 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id, i.key, p.key AS phase_key, i.item_type, i.internal_title, i.internal_description, i.public_title,\n                i.public_description, i.visible_human, i.visible_bot, i.status, i.planned_at, i.due_at, i.public_due_at,\n                i.sort_order\n           FROM hub.roadmap_items i JOIN hub.roadmap_phases p ON p.id = i.phase_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "phase_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "item_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "item_type"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "internal_title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "internal_title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "internal_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "internal_description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "public_title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "public_title"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "public_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "public_description"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "visible_human",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "visible_human"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "visible_bot",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "visible_bot"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "planned_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "planned_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "due_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "due_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "public_due_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "public_due_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "sort_order",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "sort_order"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "e3c55f3dde96ffa1263449c729490a10cd7109cf8de4da494f889c4bf452a12a"
+}

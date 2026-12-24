@@ -20,6 +20,9 @@ pub mod repo;
 #[cfg(any(test, feature = "testing"))]
 pub mod testdb;
 
+/// Database tests of the seed plan and import.
+#[cfg(test)]
+mod seed_tests;
 /// Unit tests for this module.
 #[cfg(test)]
 mod tests;

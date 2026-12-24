@@ -617,7 +617,7 @@ fn ordered_seed(titles: &[&str]) -> content_hub_core::seed::SeedFile {
 #[tokio::test]
 async fn a_seed_import_keeps_each_phases_items_in_the_order_of_the_file() {
     use crate::repo::public::{self, Audience};
-    use crate::repo::seed::{SeedReport, apply_seed};
+    use crate::repo::seed::{ImportOptions, SeedReport, import, plan};
     let db = require_db!();
     let mut w = db.conn(&db.writer).await;
     /// The public titles of each phase, as the public roadmap lists them.
@@ -626,8 +626,10 @@ async fn a_seed_import_keeps_each_phases_items_in_the_order_of_the_file() {
         phases.iter().map(|p| p.items.iter().map(|i| i.title.clone()).collect()).collect()
     }
     // Neither alphabetical nor by id: the file's order.
+    // The first import into an empty hub needs no reviewed plan.
+    let opts = ImportOptions { seed_sha256: "first", expect: None, accept_conflicts: 0 };
     ok(&mut w, "BEGIN").await;
-    apply_seed(&mut w, &ordered_seed(&["Zulu", "Alpha", "Mike"]), "test", &mut SeedReport::default())
+    import(&mut w, &ordered_seed(&["Zulu", "Alpha", "Mike"]), &opts, "test", &mut SeedReport::default())
         .await
         .expect("import");
     ok(&mut w, "COMMIT").await;
@@ -640,10 +642,12 @@ async fn a_seed_import_keeps_each_phases_items_in_the_order_of_the_file() {
         .expect("positions");
     assert_eq!(positions, vec![1, 1, 2, 3]);
     // A re-import that moves an item moves it on the public roadmap too.
+    // A re-import is bound to its plan (ADR-0019 in the platform workspace).
+    let reordered = ordered_seed(&["Mike", "Zulu", "Alpha"]);
     ok(&mut w, "BEGIN").await;
-    apply_seed(&mut w, &ordered_seed(&["Mike", "Zulu", "Alpha"]), "test", &mut SeedReport::default())
-        .await
-        .expect("re-import");
+    let reviewed = plan(&mut w, &reordered, "second").await.expect("plan").plan;
+    let opts = ImportOptions { seed_sha256: "second", expect: Some(&reviewed.digest), accept_conflicts: 0 };
+    import(&mut w, &reordered, &opts, "test", &mut SeedReport::default()).await.expect("re-import");
     ok(&mut w, "COMMIT").await;
     assert_eq!(titles(&mut r).await, vec![vec!["Mike", "Zulu", "Alpha"], vec!["Other"]]);
 }

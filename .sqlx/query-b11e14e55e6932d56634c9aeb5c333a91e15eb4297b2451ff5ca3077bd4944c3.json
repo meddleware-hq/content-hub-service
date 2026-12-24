@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT entity_type, entity_id AS \"entity_id!\"\n             FROM hub.audit_log\n            WHERE entity_type IN ('phase', 'item', 'task') AND entity_id IS NOT NULL AND action NOT LIKE 'seed.%'\n              AND (action LIKE '%.create' OR $1::timestamptz IS NULL OR at > $1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entity_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.audit_log",
+            "name": "entity_type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "entity_id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.audit_log",
+            "name": "entity_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "b11e14e55e6932d56634c9aeb5c333a91e15eb4297b2451ff5ca3077bd4944c3"
+}

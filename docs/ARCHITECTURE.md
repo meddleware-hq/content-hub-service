@@ -262,6 +262,38 @@ Platform instances (`crates/core/src/instance_state.rs`) — who may make each m
    validated against `schema/roadmap-seed.schema.json`. Each phase's items are numbered 1, 2, ... in the order the file
    lists them (`sort_order`), which is the order the public roadmap shows; a re-import in another order reorders them.
 
+**Plan, then import the reviewed plan** (ADR-0019 in the platform workspace). An instance seed is never imported blind
+into a hub that already holds a roadmap:
+
+- `content-hub seed --path <file> --plan [--format text|json]` compares the file with the live hub in a transaction
+  made `READ ONLY` first (PostgreSQL refuses any write in it) and prints the plan (`content_hub_core::seed_plan`): the
+  public roadmap's differences for people and for bots first, then every row the import would write with each field
+  before and after, the conflicts, the rows only the hub holds (the import never deletes), and the plan's digest.
+- Each change has a class, the plan's class is the highest: **C0** internal (tasks, internal wording and dates, rows
+  hidden before and after), **C1** public progress (status, order, the public due date, a phase's window on a row
+  visible before and after), **C2** public wording (a public name, title or description), **C3** exposure (a row
+  appears or disappears for an audience, or a visible item moves to another phase). Visibility follows the views: an
+  item is visible to an audience only when its phase is too; a test pins the rule to `public_v1_phases` and
+  `public_v1_items` for every combination of flags.
+- A **conflict** is a field the import would change whose live value differs from what the last import wrote, that is,
+  a console edit the import would replace. Each import writes one audit entry per row it writes (`seed.phase`,
+  `seed.item`, `seed.task`, the row before and after); the newest is what the next plan compares with. A row without
+  such an entry (imported before they existed, or created in the console) counts as edited when the console created it
+  or touched it after the last import. Conflicts raise the plan's class to at least C2.
+- The **digest** is SHA-256 over a version line, the seed file's SHA-256, every live roadmap row and every change, each
+  in canonical JSON; its first eight characters are the plan's code. The same file against the same hub always gives
+  the same digest, and any change to either gives another.
+- `content-hub seed --path <file> --expect <digest> [--accept-conflicts <n>]` (or `SEED_EXPECT`, `SEED_ACCEPT_CONFLICTS`)
+  locks the roadmap tables against writes (`SHARE ROW EXCLUSIVE`: console writes wait, readers do not), plans again,
+  and refuses, writing nothing, when the digest differs, when no digest is given and the hub holds any roadmap row (the
+  first import into an empty hub needs none), or when the plan has conflicts and `n` is not their number. It then
+  writes only the rows that change: an import that changes nothing writes nothing, so no `updated_at` moves and the
+  next signed snapshot is not a new one. A task whose only change is a dependency or a platform keeps its row.
+- A recurring task's `next_review_at` is set when the task is created and when its interval changes; a re-import keeps it.
+- Rows the import leaves alone whose last import entry differs from the file (a console edit the file now agrees
+  with) get a renewed entry, so the next plan compares against what both agree on. One summary entry (`seed.import`)
+  carries the counts, the seed's hash, the plan's digest and its class.
+
 The 38 generic definitions, checked against each platform's documentation on 2026-10-25 (facts that could not be
 confirmed are marked *verify* in the file's notes and are not enforced):
 

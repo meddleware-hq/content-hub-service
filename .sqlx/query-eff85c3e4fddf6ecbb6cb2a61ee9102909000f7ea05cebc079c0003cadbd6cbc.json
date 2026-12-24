@@ -1,0 +1,134 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id, t.key, i.key AS \"item_key?\", t.task_type, t.title, t.description, t.status, t.scheduled_at,\n                  t.review_interval_days, t.entity_gated\n             FROM hub.tasks t LEFT JOIN hub.roadmap_items i ON i.id = t.roadmap_item_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "hub.tasks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.tasks",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "item_key?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "task_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.tasks",
+            "name": "task_type"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.tasks",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.tasks",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.tasks",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "scheduled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hub.tasks",
+            "name": "scheduled_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "review_interval_days",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hub.tasks",
+            "name": "review_interval_days"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "entity_gated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "hub.tasks",
+            "name": "entity_gated"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "eff85c3e4fddf6ecbb6cb2a61ee9102909000f7ea05cebc079c0003cadbd6cbc"
+}

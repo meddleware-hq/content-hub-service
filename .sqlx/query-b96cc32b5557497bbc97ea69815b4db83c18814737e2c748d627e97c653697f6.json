@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.key AS task_key, d.code, g.name AS \"target_name?\"\n             FROM hub.task_platforms tp\n             JOIN hub.tasks t ON t.id = tp.task_id\n             JOIN hub.platform_definitions d ON d.id = tp.platform_definition_id\n             LEFT JOIN hub.platform_targets g ON g.id = tp.platform_target_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "task_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.tasks",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.platform_definitions",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "target_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.platform_targets",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "b96cc32b5557497bbc97ea69815b4db83c18814737e2c748d627e97c653697f6"
+}

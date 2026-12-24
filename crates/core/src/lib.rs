@@ -10,6 +10,7 @@
 //! - [`platform`] — the pure half of each publisher: request bodies and reply classification.
 //! - [`net`] — which hosts and addresses are public (the SSRF rules).
 //! - [`seed`] — the instance roadmap seed file: its shape and its validation.
+//! - [`seed_plan`] — what importing a seed would change in a live hub: classes, conflicts, the public difference, a digest.
 //! - [`snapshot`] — the trustless roadmap snapshot: canonical JSON and the Sui personal-message signature.
 //! - [`ts`] — the timestamp wire form (RFC 3339 in UTC, the way every client already reads it).
 //! - [`vectors`] — the golden vectors shared with `@meddleware/content-hub-client`.
@@ -32,6 +33,8 @@ pub mod platform;
 pub mod platforms;
 /// The roadmap seed file.
 pub mod seed;
+/// The seed plan (read-only comparison before an import).
+pub mod seed_plan;
 /// The signed roadmap snapshot.
 pub mod snapshot;
 /// The task state machine.

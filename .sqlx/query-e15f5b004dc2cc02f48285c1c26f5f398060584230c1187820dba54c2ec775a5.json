@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO hub.tasks (roadmap_item_id, key, task_type, title, description, status, scheduled_at, completed_at,\n                                  review_interval_days, next_review_at, assignee_subject, entity_gated, blocked_reason)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $6 = 'blocked' THEN 'imported as blocked' END)\n           ON CONFLICT (key) DO UPDATE SET roadmap_item_id = EXCLUDED.roadmap_item_id, task_type = EXCLUDED.task_type,\n                  title = EXCLUDED.title, description = EXCLUDED.description, status = EXCLUDED.status,\n                  scheduled_at = EXCLUDED.scheduled_at,\n                  completed_at = CASE WHEN EXCLUDED.status = 'done' THEN COALESCE(hub.tasks.completed_at, EXCLUDED.completed_at) END,\n                  review_interval_days = EXCLUDED.review_interval_days, next_review_at = EXCLUDED.next_review_at,\n                  entity_gated = EXCLUDED.entity_gated,\n                  blocked_reason = CASE WHEN EXCLUDED.status = 'blocked' THEN COALESCE(hub.tasks.blocked_reason, EXCLUDED.blocked_reason) END\n           RETURNING *",
+  "query": "INSERT INTO hub.tasks (roadmap_item_id, key, task_type, title, description, status, scheduled_at, completed_at,\n                                  review_interval_days, next_review_at, assignee_subject, entity_gated, blocked_reason)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $6 = 'blocked' THEN 'imported as blocked' END)\n           ON CONFLICT (key) DO UPDATE SET roadmap_item_id = EXCLUDED.roadmap_item_id, task_type = EXCLUDED.task_type,\n                  title = EXCLUDED.title, description = EXCLUDED.description, status = EXCLUDED.status,\n                  scheduled_at = EXCLUDED.scheduled_at,\n                  completed_at = CASE WHEN EXCLUDED.status = 'done' THEN COALESCE(hub.tasks.completed_at, EXCLUDED.completed_at) END,\n                  review_interval_days = EXCLUDED.review_interval_days,\n                  next_review_at = CASE WHEN hub.tasks.review_interval_days IS DISTINCT FROM EXCLUDED.review_interval_days\n                                        THEN EXCLUDED.next_review_at ELSE hub.tasks.next_review_at END,\n                  entity_gated = EXCLUDED.entity_gated,\n                  blocked_reason = CASE WHEN EXCLUDED.status = 'blocked' THEN COALESCE(hub.tasks.blocked_reason, EXCLUDED.blocked_reason) END\n           RETURNING *",
   "describe": {
     "columns": [
       {
@@ -215,5 +215,5 @@
       false
     ]
   },
-  "hash": "6f8c9150802b9e8dc22b873a93a4beca7bcd7e9eb31c51b354bc95c0be896345"
+  "hash": "e15f5b004dc2cc02f48285c1c26f5f398060584230c1187820dba54c2ec775a5"
 }

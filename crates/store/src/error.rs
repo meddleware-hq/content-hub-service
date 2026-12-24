@@ -12,6 +12,10 @@ pub enum StoreError {
     /// A migration failed or does not match what was applied.
     #[error("migration: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),
+    /// A seed import refused before writing anything (a plan that is not the reviewed one, console edits not
+    /// accepted, no reviewed plan named); the message says why and what to do.
+    #[error("{0}")]
+    Refused(String),
 }
 
 /// A store result.

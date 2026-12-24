@@ -47,6 +47,10 @@ The content hub's backend. Design and the reasons behind it: [docs/ARCHITECTURE.
 - **Nothing is sent by default.** A real send needs `PUBLISHING_LIVE=1`, the target's `live`, and production or a
   sandbox target; otherwise the worker records a dry run. The worker's HTTP client connects only to public addresses
   it resolved itself (`crates/publish/src/net.rs`); pure platform rules live in `crates/core/src/platform/`.
+- **An import applies only a reviewed plan.** Once the hub holds a roadmap, `seed` imports only with `--expect <digest>` of a
+  plan made by `seed --plan` (a READ ONLY transaction), re-planned under a lock; it writes only changed rows (each audited before
+  and after) and refuses console edits it would replace unless accepted by count (ARCHITECTURE.md §7; ADR-0019 in the platform
+  workspace).
 - **Costs are capped before they are spent** (ARCHITECTURE.md §2 "Cost caps"); every paid path defaults to 0.
 - **Database TLS is `verify-full` only.** `ALLOW_INSECURE_DATABASE=1` is for local tests. The URL and password never
   appear in logs, errors or `Debug` output.
@@ -68,7 +72,7 @@ scripts/check-docs.mjs --report content-hub-service` (in the workspace repositor
 
 | Crate | Depends on (workspace) | Holds |
 | --- | --- | --- |
-| `content-hub-core` | none (pure: no async runtime, network or database) | enumerations, state machines, identifiers, platform definitions, seed validation, the text engine, delivery decisions, per-platform request and reply rules, the public-address rules |
+| `content-hub-core` | none (pure: no async runtime, network or database) | enumerations, state machines, identifiers, platform definitions, seed validation, the seed plan, the text engine, delivery decisions, per-platform request and reply rules, the public-address rules |
 | `content-hub-store` | core | every SQL statement, migrations, connection settings, test harness |
 | `content-hub-publish` | core | the checked HTTP client; one sender per platform (I/O) |
 | `content-hub-api` | core, store | the two routers, route tables, OpenAPI, probes, sign-in (Access JWT + Keto, or an OIDC session + AuthZEN via `meddleware-identity`, `ADMIN_AUTH`), CSRF |

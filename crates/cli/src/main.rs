@@ -28,7 +28,7 @@ use clap::{Parser, Subcommand};
 use content_hub_api::auth::oidc::{Oidc, OidcConfig};
 use content_hub_api::auth::{self, AdminAuth, AuthConfig, Authenticator, JwksSource, RoleSource};
 use content_hub_api::{admin, public};
-use content_hub_store::repo::seed::{SeedReport, apply_definitions, apply_seed};
+use content_hub_store::repo::seed::{ImportOptions, SeedReport, apply_definitions, import};
 use content_hub_store::{Access, DatabaseSettings, migrate};
 use tokio::net::TcpListener;
 
@@ -57,14 +57,29 @@ enum Command {
     Worker,
     /// Apply pending migrations as the database owner, then exit.
     Migrate,
-    /// Upsert the generic platform definitions and, with --path, an instance roadmap seed (YAML or JSON).
+    /// Upsert the generic platform definitions and, with --path, plan or import an instance roadmap seed (YAML or JSON;
+    /// ADR-0019 in the platform workspace: plan, review, then import exactly the reviewed plan with --expect).
     Seed {
-        /// The instance seed file (never baked into the image).
+        /// The instance seed file (never baked into the image); `/dev/stdin` reads it from standard input.
         #[arg(long)]
         path: Option<std::path::PathBuf>,
-        /// Validate only; write nothing.
+        /// Validate only; read no database and write nothing.
         #[arg(long)]
         check: bool,
+        /// Compare the seed with the live hub and print what an import would change, public part first, with the plan's
+        /// code and digest. Runs in a READ ONLY transaction: nothing can be written.
+        #[arg(long, requires = "path", conflicts_with_all = ["check", "expect"])]
+        plan: bool,
+        /// How --plan prints the plan.
+        #[arg(long, value_enum, default_value_t = PlanFormat::Text)]
+        format: PlanFormat,
+        /// The digest of the reviewed plan. The import plans again under a lock and writes nothing unless the digest is
+        /// the same. Required once the hub holds a roadmap.
+        #[arg(long, env = "SEED_EXPECT", requires = "path")]
+        expect: Option<String>,
+        /// The number of console edits the reviewed plan said this import replaces; refused unless it matches.
+        #[arg(long, env = "SEED_ACCEPT_CONFLICTS", default_value_t = 0)]
+        accept_conflicts: usize,
     },
     /// Write the hub's content as JSON Lines (one document per row, tables in parent-first order) to a file or standard output, then exit. Read-only.
     Export {
@@ -82,6 +97,15 @@ enum Command {
     },
     /// Print the address of the key in SNAPSHOT_SIGNER_SEED (never the seed).
     SnapshotAddress,
+}
+
+/// How `seed --plan` prints the plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum PlanFormat {
+    /// For a person: the public changes first, then every row, the conflicts and how to apply it.
+    Text,
+    /// The plan as JSON (the record kept beside an approved change).
+    Json,
 }
 
 /// Why a command failed.
@@ -436,7 +460,16 @@ async fn run(cli: Cli) -> Result<(), CliError> {
         }
         // The remaining subcommands have their own functions below.
         Command::Worker => worker().await,
-        Command::Seed { path, check } => seed(path.as_deref(), check).await,
+        Command::Seed { path, check, plan, format, expect, accept_conflicts } => {
+            let mode = if check {
+                SeedMode::Check
+            } else if plan {
+                SeedMode::Plan(format)
+            } else {
+                SeedMode::Import { expect, accept_conflicts }
+            };
+            seed(path.as_deref(), mode).await
+        }
         Command::Export { out } => export(out.as_deref()).await,
         Command::ExportSnapshot => export_snapshot().await,
         Command::SnapshotKey { out } => snapshot_key(&out),
@@ -657,10 +690,13 @@ async fn export_snapshot() -> Result<(), CliError> {
     Ok(())
 }
 
-/// Read a seed file as JSON or YAML (by its extension).
-fn parse_seed(path: &std::path::Path) -> Result<content_hub_core::seed::SeedFile, CliError> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|_| CliError::Setting(format!("cannot read the seed {}", path.display())))?;
+/// Read a seed file as JSON or YAML (by its extension), with the SHA-256 of its bytes.
+fn parse_seed(path: &std::path::Path) -> Result<(content_hub_core::seed::SeedFile, String), CliError> {
+    let bytes =
+        std::fs::read(path).map_err(|_| CliError::Setting(format!("cannot read the seed {}", path.display())))?;
+    // The hash is of the bytes as read, so the plan, the import and the record name the same file.
+    let sha = content_hub_core::seed_plan::sha256_hex(&bytes);
+    let text = String::from_utf8(bytes).map_err(|_| CliError::Setting("the seed is not UTF-8 text".to_owned()))?;
     // The extension picks the parser: `.json` is JSON, anything else is read as YAML.
     let json = path.extension().is_some_and(|e| e == "json");
     let parsed = if json {
@@ -668,15 +704,31 @@ fn parse_seed(path: &std::path::Path) -> Result<content_hub_core::seed::SeedFile
     } else {
         serde_saphyr::from_str(&text).map_err(|e| e.to_string())
     };
-    parsed.map_err(|e| CliError::Setting(format!("the seed is not valid: {e}")))
+    Ok((parsed.map_err(|e| CliError::Setting(format!("the seed is not valid: {e}")))?, sha))
 }
 
-/// Upsert the generic definitions and, when a path is given, the instance seed; with `check` only validate.
-async fn seed(path: Option<&std::path::Path>, check: bool) -> Result<(), CliError> {
-    // The generic platform definitions are always applied; the instance seed is optional.
+/// What `seed` does with an instance seed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SeedMode {
+    /// Validate only.
+    Check,
+    /// Print the plan; write nothing.
+    Plan(PlanFormat),
+    /// Import, bound to a reviewed plan.
+    Import {
+        /// The reviewed plan's digest.
+        expect: Option<String>,
+        /// The console edits the import may replace.
+        accept_conflicts: usize,
+    },
+}
+
+/// Upsert the generic definitions and, when a path is given, validate, plan or import the instance seed.
+async fn seed(path: Option<&std::path::Path>, mode: SeedMode) -> Result<(), CliError> {
+    // The generic platform definitions are always applied on import; the instance seed is optional.
     let defs = content_hub_core::platforms::generic().map_err(|e| CliError::Setting(e.to_string()))?;
     let seed = path.map(parse_seed).transpose()?;
-    if let Some(s) = &seed {
+    if let Some((s, _)) = &seed {
         // The seed may refer only to platforms that exist in the definitions.
         let known: BTreeSet<String> = defs.definitions.iter().map(|d| d.code.clone()).collect();
         let problems = content_hub_core::seed::validate(s, &known);
@@ -689,18 +741,31 @@ async fn seed(path: Option<&std::path::Path>, check: bool) -> Result<(), CliErro
         }
     }
     // `--check` stops after validation, before any database settings are read.
-    if check {
-        tracing::info!(phases = seed.as_ref().map_or(0, |s| s.phases.len()), "seed is valid (nothing written)");
+    if mode == SeedMode::Check {
+        tracing::info!(phases = seed.as_ref().map_or(0, |(s, _)| s.phases.len()), "seed is valid (nothing written)");
         return Ok(());
     }
     let settings = DatabaseSettings::from_env(env)?;
     let pool = settings.lazy_pool(1, Access::ReadWrite)?;
-    // One transaction, so a failed seed leaves the database as it was.
+    if let (SeedMode::Plan(format), Some((s, sha))) = (&mode, &seed) {
+        // A read-only transaction: PostgreSQL refuses any write in it, and it is rolled back at the end anyway.
+        let mut tx = pool.begin().await.map_err(content_hub_store::StoreError::from)?;
+        content_hub_store::repo::seed::set_read_only(&mut tx).await?;
+        let planned = content_hub_store::repo::seed::plan(&mut tx, s, sha).await?;
+        tx.rollback().await.map_err(content_hub_store::StoreError::from)?;
+        match format {
+            PlanFormat::Text => print!("{}", content_hub_core::seed_plan::render(&planned.plan)),
+            PlanFormat::Json => println!("{}", serde_json::to_string_pretty(&planned.plan).unwrap_or_default()),
+        }
+        return Ok(());
+    }
+    // One transaction, so a failed or refused import leaves the database as it was.
     let mut tx = pool.begin().await.map_err(content_hub_store::StoreError::from)?;
     let mut report = SeedReport::default();
     apply_definitions(&mut tx, &defs, &mut report).await?;
-    if let Some(s) = &seed {
-        apply_seed(&mut tx, s, "system:seed", &mut report).await?;
+    if let (SeedMode::Import { expect, accept_conflicts }, Some((s, sha))) = (&mode, &seed) {
+        let opts = ImportOptions { seed_sha256: sha, expect: expect.as_deref(), accept_conflicts: *accept_conflicts };
+        import(&mut tx, s, &opts, "system:seed", &mut report).await?;
     }
     tx.commit().await.map_err(content_hub_store::StoreError::from)?;
     tracing::info!(report = %serde_json::to_string(&report).unwrap_or_default(), "seed applied");
@@ -858,5 +923,28 @@ mod tests {
         let cfg = content_hub_worker::snapshot::ExportConfig::for_network("mainnet").expect("cfg");
         assert_eq!(cfg.epochs, 2);
         assert!(content_hub_worker::snapshot::ExportConfig::for_network("devnet").is_err());
+    }
+
+    /// The seed flags: a plan needs a file and cannot also be an import or a check; an import may name a digest and
+    /// a conflict count; a check never reaches the database. Each is refused by the parser, before any setting is read.
+    #[test]
+    fn seed_flags_keep_a_plan_apart_from_an_import() {
+        use clap::Parser;
+        let parse = |args: &[&str]| Cli::try_parse_from(std::iter::once("content-hub").chain(args.iter().copied()));
+        assert!(parse(&["seed", "--path", "s.yaml", "--plan"]).is_ok());
+        assert!(parse(&["seed", "--path", "s.yaml", "--plan", "--format", "json"]).is_ok());
+        assert!(parse(&["seed", "--plan"]).is_err(), "a plan needs a file");
+        assert!(parse(&["seed", "--path", "s.yaml", "--plan", "--expect", "ab"]).is_err(), "a plan is not an import");
+        assert!(parse(&["seed", "--path", "s.yaml", "--plan", "--check"]).is_err(), "a plan is not a check");
+        assert!(parse(&["seed", "--expect", "ab"]).is_err(), "an expected digest needs the file it was planned from");
+        let import = parse(&["seed", "--path", "s.yaml", "--expect", "ab", "--accept-conflicts", "2"]).expect("import");
+        match import.command {
+            Command::Seed { plan, expect, accept_conflicts, .. } => {
+                assert!(!plan);
+                assert_eq!(expect.as_deref(), Some("ab"));
+                assert_eq!(accept_conflicts, 2);
+            }
+            _ => panic!("not the seed command"),
+        }
     }
 }

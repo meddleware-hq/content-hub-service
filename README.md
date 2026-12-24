@@ -31,7 +31,7 @@ A replacement is published here, in the guides and in the operator's rotation re
 | `content-hub public` | Deployment | read-only | implemented (the feeds list owned-feed posts once the worker exists) |
 | `content-hub worker` | Deployment | writer | implemented: dry runs unless `PUBLISHING_LIVE=1` and the target is live |
 | `content-hub migrate` | Job before each rollout | owner | implemented |
-| `content-hub seed [--path <file>] [--check]` | Job | writer | implemented: the generic definitions, plus the instance seed (YAML, or JSON for `.json`) when given; `--check` validates without writing |
+| `content-hub seed [--path <file>] [--check \| --plan [--format text\|json] \| --expect <digest> [--accept-conflicts <n>]]` | Job (the plan: any writer process) | writer | the generic definitions, plus the instance seed (YAML, or JSON for `.json`) when given; `--check` validates without a database; `--plan` prints what an import would change, in a read-only transaction; an import into a hub that holds a roadmap needs the reviewed plan's `--expect` digest and writes only what changes (ARCHITECTURE.md §7) |
 | `content-hub export [--out <file>]` | Job, on request | writer (reads only) | implemented: the hub's content as JSON Lines, one document per row, parent tables first ([docs/PERSONAL_DATA.md](docs/PERSONAL_DATA.md) "Taking the content out") |
 | `content-hub export-snapshot` | CronJob | writer | implemented: signs and stores a snapshot ([docs/SNAPSHOT.md](docs/SNAPSHOT.md)) |
 | `content-hub snapshot-key --out <path>` / `snapshot-address` | on the node, once | — | generates the signer's seed privately and prints only the address / prints the address of `SNAPSHOT_SIGNER_SEED` |
@@ -151,7 +151,7 @@ Image: `docker build -t content-hub-service:dev .`, then `bash scripts/smoke.sh 
 ## Repository layout
 
 ```text
-crates/core       pure logic: enumerations, state machines, identifiers, platform definitions, seed validation,
+crates/core       pure logic: enumerations, state machines, identifiers, platform definitions, seed validation and plans,
                   the text engine (markup, renderers, counters, segmentation, intent links) (no I/O)
 crates/store      PostgreSQL: settings, migrations (migrations/), the test harness; all SQL lives here
 crates/publish    platform publishers: the checked HTTP client, one sender per platform, the Walrus publisher client (`BlobStore`)

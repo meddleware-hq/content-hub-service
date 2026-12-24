@@ -1,0 +1,146 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, key, sort_order, internal_name, internal_description, public_name, public_description, window_start,\n                window_end, visible_human, visible_bot\n           FROM hub.roadmap_phases",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sort_order",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "sort_order"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "internal_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "internal_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "internal_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "internal_description"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "public_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "public_name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "public_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "public_description"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "window_start",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "window_start"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "window_end",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "window_end"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "visible_human",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "visible_human"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "visible_bot",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_phases",
+            "name": "visible_bot"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "56a14e17b896c8bb2848d509919eb2fee5a707322abfe4694a0a77d4e5e76b24"
+}

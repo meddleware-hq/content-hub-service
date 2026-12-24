@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `content-hub seed --path <file> --plan [--format text|json]`: what an import would change, computed in a `READ ONLY` transaction and printed public part first (people, then bots), then every row with each field before and after, each change's class (C0 internal, C1 public progress, C2 public wording, C3 exposure), the console edits the import would replace (conflicts), the rows only the hub holds, and a digest whose first eight characters are the plan's code (workspace ADR-0019, D214).
+- `--expect <digest>` and `--accept-conflicts <n>` (or `SEED_EXPECT`, `SEED_ACCEPT_CONFLICTS`): the import locks the roadmap, plans again and writes nothing unless the digest is the reviewed one and any conflicts are accepted by their number. An import into a hub that already holds a roadmap needs `--expect`; the first import into an empty hub does not.
+- Every import records one audit entry per row it writes (`seed.phase`, `seed.item`, `seed.task`, before and after); the summary entry carries the seed's hash, the plan's digest and its class.
+
+### Changed
+
+- An import writes only the rows that change. Before, every row was rewritten, so a re-import that changed nothing still moved every `updated_at`, and with it the public roadmap's `updated_at` and the next signed snapshot (a new paid Walrus store the next morning).
+- A re-import keeps a recurring task's `next_review_at` unless its interval changes (before, every import postponed every review), and a task whose only change is a dependency or a platform keeps its row.
+
 ## [0.0.17] - 2026-12-24
 
 ### Changed
