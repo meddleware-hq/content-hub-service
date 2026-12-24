@@ -25,7 +25,7 @@ sqlx database create && sqlx migrate run --source crates/store/migrations
 cargo sqlx prepare --workspace -- --all-targets
 ```
 
-The README ("Development") has the same commands with their context. CI runs them on every push and pull request (`.github/workflows/rust-ci.yml`), and the release workflow runs them again on the tagged commit.
+The README ("Development") has the same commands with their context. CI runs them on every push and pull request (`.github/workflows/rust-ci.yml`), and the release workflow reads that result for the tagged commit (it runs them again only when there is none).
 A change is ready when they all pass locally.
 
 ## Proposing a change

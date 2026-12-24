@@ -11,25 +11,25 @@ name: Publish (Docker)
 #   - GitHub-native build-provenance attestation
 #   - `latest` is published ONLY for stable (non-pre-release) semver tags
 #
-# Job graph: version, verify (CI checks), sbom-crates -> build (amd64 + arm64, OCI archives, NO registry
+# Job graph: version, verify (reads the CI result; ci runs CI only when there is none), sbom-crates -> build (amd64 + arm64, OCI archives, NO registry
 # credentials) -> publish-arch (pushes <sha>-<arch>) -> merge-docker-public (imagetools create, Trivy scan by
-# digest, sign, attest) -> mirror-private. The <sha>-<arch> tags are build intermediates, never releases:
+# digest, sign, attest). The <sha>-<arch> tags are build intermediates, never releases:
 # deploy by the signed index digest (docs/images/IMAGES.md in the workspace).
 #
 # Dry run: Actions -> "Publish (Docker)" -> Run workflow (dry_run defaults to true). It builds both
 # architectures natively, then merges and scans them in a throwaway registry on the runner. Nothing is
 # pushed to quay.io or Docker Hub, nothing is signed, no secret is read.
 #
-# Public registries (quay.io, Docker Hub) get the full treatment. The self-hosted
-# registry receives the SAME published image by digest (cosign copy, never a rebuild; the
-# `mirror-private` job is best-effort, continue-on-error, since it may not be configured yet).
+# Only the public registries (quay.io, Docker Hub) are written, and they get the full treatment. GitHub never
+# pushes to the private registry: the node fills it, copying each published image by digest after the digest
+# consensus (ADR-0017 and docs/images/IMAGES.md in the workspace repository), so this workflow holds no
+# credential for it.
 #
 # Required repository configuration:
-#   Secrets: QUAY_USERNAME/QUAY_TOKEN, DOCKERHUB_USERNAME/DOCKERHUB_TOKEN,
-#            PRIVATE_REGISTRY_USERNAME/PRIVATE_REGISTRY_TOKEN
+#   Secrets: QUAY_TOKEN, DOCKERHUB_TOKEN
+#   Vars: QUAY_USERNAME, DOCKERHUB_USERNAME (account names, not secret)
 #   Vars (optional overrides): QUAY_NAMESPACE, DOCKERHUB_NAMESPACE,
-#            PRIVATE_REGISTRY, PRIVATE_NAMESPACE, VENDOR, DESCRIPTION,
-#            SOURCE_URL, DOCUMENTATION_URL, IMAGE_URL
+#            VENDOR, DESCRIPTION, SOURCE_URL, DOCUMENTATION_URL, IMAGE_URL
 
 # A pushed version tag publishes a release; a manual run is a dry run unless it is switched off on a tag.
 on:
@@ -93,12 +93,24 @@ jobs:
             exit 1
           fi
 
-  # The release runs exactly what CI runs (fmt, clippy, tests, cargo-deny, the SBOM gate, MSRV, the client
-  # contract, licence notices, configuration and image scans, the two-binary smoke test) on the tagged
-  # commit, so no check can be skipped by tagging.
-  # Reuses the CI workflow by calling it, so the release cannot be built from a commit CI has not passed.
+  # A release needs a CI result for exactly this commit, and it reads it instead of running the checks again: the commit must be on main and `rust-ci.yml` must
+  # have a successful run on it (require-green-ci.yml in the web-foundation repository explains). It reports instead of failing, so the job below can run the checks when
+  # there is no such run.
   verify:
-    name: Verify (CI checks)
+    name: Verify (CI is green on this commit)
+    permissions:
+      actions: read
+      contents: read
+    uses: meddleware-hq/web-foundation/.github/workflows/require-green-ci.yml@1592ba8e7f2c9a7a91f32931e57e829907c3e809 # a commit of meddleware-hq/web-foundation
+    with:
+      workflow: rust-ci.yml
+      require: false
+
+  # Runs the whole CI only when the read above found no green run for this commit (a path filter skipped it, or the run was deleted): a tag is never released unchecked.
+  ci:
+    name: CI (no green run found)
+    needs: verify
+    if: ${{ needs.verify.outputs.green != 'true' }}
     uses: ./.github/workflows/rust-ci.yml
 
   # The CycloneDX SBOM of the binary's crates. It needs only the sources, so it runs beside the builds.
@@ -111,7 +123,9 @@ jobs:
   # `cosign verify-attestation --type spdxjson` returns the first, `--type cyclonedx` the second.
   sbom-crates:
     name: SBOM of the binary
-    needs: [version, verify]
+    needs: [verify, ci, version]
+    # Runs when the read or the fallback proved the commit green; a failure or a cancellation anywhere else still stops it.
+    if: ${{ !cancelled() && !failure() && (needs.verify.outputs.green == 'true' || needs.ci.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -145,7 +159,9 @@ jobs:
   # One job per architecture, running in parallel, each on a native runner.
   build:
     name: Build ${{ matrix.arch }}
-    needs: [version, verify]
+    needs: [verify, ci, version]
+    # Runs when the read or the fallback proved the commit green; a failure or a cancellation anywhere else still stops it.
+    if: ${{ !cancelled() && !failure() && (needs.verify.outputs.green == 'true' || needs.ci.result == 'success') }}
     strategy:
       matrix:
         include:
@@ -219,7 +235,8 @@ jobs:
   publish-arch:
     name: Push ${{ matrix.arch }} (quay.io + Docker Hub)
     needs: [version, build]
-    if: needs.version.outputs.dry_run != 'true'
+    # Runs when nothing before it failed; the skipped CI fallback above it must not skip this job.
+    if: ${{ !cancelled() && !failure() && (needs.version.outputs.dry_run != 'true') }}
     strategy:
       matrix:
         # One push job per architecture.
@@ -267,10 +284,11 @@ jobs:
   merge-docker-public:
     name: Merge + sign (quay.io + Docker Hub)
     needs: [version, publish-arch, sbom-crates]
-    if: needs.version.outputs.dry_run != 'true'
+    # Runs when nothing before it failed; the skipped CI fallback above it must not skip this job.
+    if: ${{ !cancelled() && !failure() && (needs.version.outputs.dry_run != 'true') }}
     runs-on: ubuntu-latest
     outputs:
-      # The index digest is what the mirror job copies, and what a consumer verifies.
+      # The index digest is what a deployment pins (the node copies it into the private registry), and what a consumer verifies.
       digest: ${{ steps.merge.outputs.digest }}
     permissions:
       contents: read
@@ -436,7 +454,8 @@ jobs:
   merge-dry-run:
     name: Dry run (merge + scan in a local registry)
     needs: [version, build, sbom-crates]
-    if: needs.version.outputs.dry_run == 'true'
+    # Runs when nothing before it failed; the skipped CI fallback above it must not skip this job.
+    if: ${{ !cancelled() && !failure() && (needs.version.outputs.dry_run == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -500,95 +519,3 @@ jobs:
       - name: Summary
         run: |
           echo "Dry run OK, both architectures built natively and merged to ${{ steps.merge.outputs.digest }} (local registry, nothing published)" >> "$GITHUB_STEP_SUMMARY"
-
-  # ── Self-hosted registry: promote the published image by digest (no rebuild) ──
-  # quay.io, Docker Hub and the self-hosted registry must return the SAME digest for
-  # <image>:<tag> (workspace docs/images/IMAGES.md, "Consensus"), so this job copies the image
-  # that merge-docker-public pushed and signed instead of building it again. Best-effort: it fails
-  # harmlessly until the PRIVATE_REGISTRY_* credentials exist.
-  # The mirror is best-effort: a failure here must not fail a release that is already published and signed.
-  mirror-private:
-    name: Mirror (self-hosted registry)
-    runs-on: ubuntu-latest
-    needs: [merge-docker-public]
-    # A missing private-registry credential therefore shows as a warning, not a red release.
-    continue-on-error: true
-    permissions:
-      contents: read
-    steps:
-      - name: Install cosign
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-
-      # `oras` copies the signatures and attestations stored as OCI referrers, which `cosign copy` leaves behind.
-      - name: Install oras
-        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
-        with:
-          version: 1.3.4
-
-      - name: Log in to self-hosted registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ vars.PRIVATE_REGISTRY || 'registry.meddleware.co.uk' }}
-          username: ${{ secrets.PRIVATE_REGISTRY_USERNAME }}
-          password: ${{ secrets.PRIVATE_REGISTRY_TOKEN }}
-
-      # The same tags as on the public registries, under the private registry's address.
-      - name: Compute tags
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ vars.PRIVATE_REGISTRY || 'registry.meddleware.co.uk' }}/${{ vars.PRIVATE_NAMESPACE || 'meddleware-org' }}/${{ env.IMAGE }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-          flavor: |
-            latest=auto
-
-      - name: Copy the published image (same digest) and verify
-        env:
-          DIGEST: ${{ needs.merge-docker-public.outputs.digest }}
-          TAGS: ${{ steps.meta.outputs.tags }}
-          QUAY_NS: ${{ vars.QUAY_NAMESPACE || 'meddleware' }}
-          PRIVATE_REGISTRY: ${{ vars.PRIVATE_REGISTRY || 'registry.meddleware.co.uk' }}
-          PRIVATE_NAMESPACE: ${{ vars.PRIVATE_NAMESPACE || 'meddleware-org' }}
-        run: |
-          set -euo pipefail
-          if ! [[ "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::the public job exported no valid image digest (got '${DIGEST}')"
-            exit 1
-          fi
-          SRC="quay.io/${QUAY_NS}/${IMAGE}@${DIGEST}"
-          COUNT=0
-          while IFS= read -r dest; do
-            [[ -n "${dest}" ]] || continue
-            COUNT=$((COUNT + 1))
-            # The published manifest is copied byte-for-byte, so the digest is unchanged;
-            # `cosign copy` also carries the tag-based cosign artifacts (.sig/.att/.sbom).
-            cosign copy --force "${SRC}" "${dest}"
-            # cosign v3 stores signatures, SBOM attestations and build provenance as OCI
-            # referrers, which `cosign copy` does not transfer: copy the referrers too.
-            oras cp --recursive "${SRC}" "${dest}"
-            GOT="$(docker buildx imagetools inspect "${dest}" --format '{{.Manifest.Digest}}')"
-            if [[ "${GOT}" != "${DIGEST}" ]]; then
-              echo "::error::${dest} resolves to ${GOT}, not the published ${DIGEST}"
-              exit 1
-            fi
-            echo "${dest} -> ${GOT}"
-          done <<< "${TAGS}"
-          if (( COUNT == 0 )); then
-            echo "::error::no tags to mirror (not a release tag?)"
-            exit 1
-          fi
-          # The signature must verify on the mirror exactly as it does on quay.io.
-          cosign verify \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            --certificate-identity-regexp "^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/docker-publish\.yml@refs/tags/v" \
-            "${PRIVATE_REGISTRY}/${PRIVATE_NAMESPACE}/${IMAGE}@${DIGEST}" > /dev/null
-
-      - name: Summary
-        if: always()
-        env:
-          DIGEST: ${{ needs.merge-docker-public.outputs.digest }}
-          PRIVATE_REGISTRY: ${{ vars.PRIVATE_REGISTRY || 'registry.meddleware.co.uk' }}
-        run: |
-          echo "Mirrored (no rebuild) @ digest ${DIGEST} to private registry @ ${PRIVATE_REGISTRY}" >> "$GITHUB_STEP_SUMMARY"

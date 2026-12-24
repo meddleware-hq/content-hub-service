@@ -130,8 +130,9 @@ configuration scan, the licence notices, the image build and scan, and `scripts/
 
 ## Release
 
-`docker-publish.yml` on a `v*` tag: the full `rust-ci.yml`, then native per-architecture builds (amd64 on
+`docker-publish.yml` on a `v*` tag: the green `rust-ci.yml` run of the tagged commit (read; the full workflow runs only when there is
+none), then native per-architecture builds (amd64 on
 `ubuntu-latest`, arm64 on `ubuntu-24.04-arm`, never QEMU) to OCI archives without registry credentials, publish per
-architecture, merge the index, Trivy by digest, sign, attest (image SPDX, the binary's CycloneDX, build provenance),
-`mirror-private` by digest. A manual run is a dry run. The first release needs `@meddleware/content-hub-client`
+architecture, merge the index, Trivy by digest, sign, attest (image SPDX, the binary's CycloneDX, build provenance);
+CI never writes to the private registry (the node fills it). A manual run is a dry run. The first release needs `@meddleware/content-hub-client`
 published first (the contract job installs it; generate `tests/contract/package-lock.json` then).
