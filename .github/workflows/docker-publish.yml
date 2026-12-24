@@ -94,19 +94,19 @@ jobs:
           fi
 
   # A release needs a CI result for exactly this commit, and it reads it instead of running the checks again: the commit must be on main and `rust-ci.yml` must
-  # have a successful run on it (require-green-ci.yml in the web-foundation repository explains). It reports instead of failing, so the job below can run the checks when
-  # there is no such run.
+  # have a successful run on it (require-green-ci.yml in the web-foundation repository explains). A commit that is not on main fails the read, which stops every job
+  # below; a missing green run is only reported, so the job below can run the checks.
   verify:
     name: Verify (CI is green on this commit)
     permissions:
       actions: read
       contents: read
-    uses: meddleware-hq/web-foundation/.github/workflows/require-green-ci.yml@1592ba8e7f2c9a7a91f32931e57e829907c3e809 # a commit of meddleware-hq/web-foundation
+    uses: meddleware-hq/web-foundation/.github/workflows/require-green-ci.yml@532f8f17e7c91ade65d47b6c72615d23831218f9 # a commit of meddleware-hq/web-foundation
     with:
       workflow: rust-ci.yml
       require: false
 
-  # Runs the whole CI only when the read above found no green run for this commit (a path filter skipped it, or the run was deleted): a tag is never released unchecked.
+  # Runs the whole CI only when the read above found no green run for this commit (the CI workflow did not run on it, or the run was deleted): a tag is never released unchecked.
   ci:
     name: CI (no green run found)
     needs: verify
