@@ -8,7 +8,7 @@ members = ["crates/core", "crates/store", "crates/publish", "crates/api", "crate
 
 # Fields every crate inherits, so a release changes one version in one place.
 [workspace.package]
-version = "0.0.16"
+version = "0.0.17"
 edition = "2024"
 # The dependency graph's floor (sqlx 0.9 needs 1.94; checked in CI by the `msrv` job).
 rust-version = "1.94"
