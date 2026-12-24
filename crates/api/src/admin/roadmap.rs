@@ -231,6 +231,9 @@ pub struct NewItem {
     #[serde(default)]
     #[serde(with = "content_hub_core::ts::option")]
     pub public_due_at: Option<OffsetDateTime>,
+    /// Its position within the phase on the public roadmap (default 0).
+    #[serde(default)]
+    pub sort_order: i32,
 }
 
 /// The body of `PATCH /api/v1/items/{id}`; a field that is left out is unchanged.
@@ -268,6 +271,8 @@ pub struct ItemPatch {
     /// A new public date; `null` clears it.
     #[serde(default, deserialize_with = "content_hub_core::ts::nullable")]
     pub public_due_at: Option<Option<OffsetDateTime>>,
+    /// A new position within the phase.
+    pub sort_order: Option<i32>,
 }
 
 /// The query of `GET /api/v1/items`.
@@ -313,6 +318,10 @@ fn check_item(f: &ItemFields) -> ApiResult<()> {
     if (f.visible_human || f.visible_bot) && (f.public_title.is_none() || f.public_description.is_none()) {
         return Err(ApiError::Invalid("a visible item needs public_title and public_description".into()));
     }
+    // The database refuses a negative position too; checked here so the request gets a 422, not a 500.
+    if f.sort_order < 0 {
+        return Err(ApiError::Invalid("sort_order must not be negative".into()));
+    }
     Ok(())
 }
 
@@ -357,6 +366,7 @@ pub async fn create_item(
         planned_at: b.planned_at,
         due_at: b.due_at,
         public_due_at: b.public_due_at,
+        sort_order: b.sort_order,
     };
     // Validated before the transaction starts, so a bad request costs no lock.
     check_item(&f)?;
@@ -393,7 +403,8 @@ pub async fn patch_item(
         status,
         planned_at,
         due_at,
-        public_due_at
+        public_due_at,
+        sort_order
     );
     check_item(&f)?;
     let i = items::update(&mut tx, id, &f).await?;

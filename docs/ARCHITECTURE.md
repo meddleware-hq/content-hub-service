@@ -195,7 +195,7 @@ PostgreSQL the same statements apply; `crates/store/src/testdb.rs` is the refere
 | --- | --- | --- |
 | `users` | subject, display name, first/last seen | nothing else about a person |
 | `roadmap_phases` | key, `public_id`, order, internal and public name/description, window, visibility | unique order (deferrable, so phases can swap) |
-| `roadmap_items` | phase, key, `public_id`, type, internal and public title/description, visibility, status, internal dates, an optional public date | a visible item must have public wording; only `public_due_at` is ever public |
+| `roadmap_items` | phase, key, `public_id`, type, internal and public title/description, visibility, status, internal dates, an optional public date, its position in the phase (`sort_order`, version 3) | a visible item must have public wording; only `public_due_at` is ever public; the position is never negative and need not be unique |
 | `tasks` | item, key, type, title, status, blocked reason, schedule, completion, review interval, assignee, entity-gated | blocked ⇔ reason; done ⇔ completion time |
 | `task_dependencies` | task → task it depends on | no self-dependency (cycles refused by the API) |
 | `task_platforms` | task ↔ platform (and optional target) | the target must be on that platform (composite foreign key) |
@@ -216,7 +216,7 @@ PostgreSQL the same statements apply; `crates/store/src/testdb.rs` is the refere
 | View | Columns | Rows |
 | --- | --- | --- |
 | `public_v1_phases` | `public_id, sort_order, name, description, window_start, window_end, visible_human, visible_bot, updated_at` | phases visible to either audience |
-| `public_v1_items` | `public_id, phase_public_id, title, description, status, due_at, visible_human, visible_bot, updated_at` (`due_at` is the item's optional `public_due_at`) | items visible to an audience **whose phase is visible to that audience too** |
+| `public_v1_items` | `public_id, phase_public_id, title, description, status, due_at, visible_human, visible_bot, updated_at, sort_order` (`due_at` is the item's optional `public_due_at`; `sort_order` only orders the list, by position, then `updated_at`, then `public_id`, and is not in any response: the order is what the public sees) | items visible to an audience **whose phase is visible to that audience too** |
 | `public_v1_feed_entries` | `public_id, title, body_markdown, published_at, updated_at` | posted instances on enabled `feed` targets of non-draft posts |
 | `public_v1_snapshots` | every snapshot column except the internal id | all (they are public by design) |
 
@@ -259,7 +259,8 @@ Platform instances (`crates/core/src/instance_state.rs`) — who may make each m
 1. the **generic platform definitions** (`seed/platform-definitions.json`, in this repository, embedded in the
    binary; validated by `content_hub_core::platforms`);
 2. the **instance seed** given by `--path` (the operator's roadmap: phases, items, tasks; never baked into an image),
-   validated against `schema/roadmap-seed.schema.json`.
+   validated against `schema/roadmap-seed.schema.json`. Each phase's items are numbered 1, 2, ... in the order the file
+   lists them (`sort_order`), which is the order the public roadmap shows; a re-import in another order reorders them.
 
 The 38 generic definitions, checked against each platform's documentation on 2026-10-25 (facts that could not be
 confirmed are marked *verify* in the file's notes and are not enforced):

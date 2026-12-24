@@ -24,7 +24,7 @@ use crate::error::{Result, StoreError};
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 /// The schema version this build needs (its newest migration).
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 /// A session advisory lock held around a whole run, so the versions a run reports as applied are exactly
 /// the ones it applied (SQLx's own lock, a different key, covers only its part).

@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Roadmap items keep a chosen order on the public roadmap: migration 3 adds `sort_order` to items (and, for ordering only, to `public_v1_items`); the seed import numbers each phase's items in the order of the file, the admin API accepts `sort_order` on create and patch, and the public lists order by it, then `updated_at`, then `public_id`. Before, a seed import showed a phase's items in random order (workspace FU-0366).
 - CI: the green-CI read is pinned to the web-foundation commit that refuses a tag on a commit that is not on main, even when the CI fallback would pass (workspace FU-0361).
 - CI: a release reads the green CI result instead of running CI again; the private-registry mirror job is removed (the private registry is filled on the node).
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE hub.roadmap_items SET phase_id = $2, key = $3, item_type = $4, internal_title = $5, internal_description = $6,\n                  public_title = $7, public_description = $8, visible_human = $9, visible_bot = $10, status = $11,\n                  planned_at = $12, due_at = $13, public_due_at = $14\n            WHERE id = $1 RETURNING *",
+  "query": "INSERT INTO hub.roadmap_items (phase_id, key, item_type, internal_title, internal_description, public_title,\n                                          public_description, visible_human, visible_bot, status, planned_at, due_at, public_due_at,\n                                          sort_order)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)\n           ON CONFLICT (key) DO UPDATE SET phase_id = EXCLUDED.phase_id, item_type = EXCLUDED.item_type,\n                  internal_title = EXCLUDED.internal_title, internal_description = EXCLUDED.internal_description,\n                  public_title = EXCLUDED.public_title, public_description = EXCLUDED.public_description,\n                  visible_human = EXCLUDED.visible_human, visible_bot = EXCLUDED.visible_bot, status = EXCLUDED.status,\n                  planned_at = EXCLUDED.planned_at, due_at = EXCLUDED.due_at, public_due_at = EXCLUDED.public_due_at,\n                  sort_order = EXCLUDED.sort_order\n           RETURNING *",
   "describe": {
     "columns": [
       {
@@ -189,12 +189,22 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "ordinal": 17,
+        "name": "sort_order",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "hub.roadmap_items",
+            "name": "sort_order"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Int8",
-        "Int8",
         "Text",
         "Text",
         "Text",
@@ -206,7 +216,8 @@
         "Text",
         "Timestamptz",
         "Timestamptz",
-        "Timestamptz"
+        "Timestamptz",
+        "Int4"
       ]
     },
     "nullable": [
@@ -226,8 +237,9 @@
       true,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "1646d9e157995cd77dfbeae43b48b254362904881a46617e1fe64c2ccfc5cc09"
+  "hash": "0db93bb4821fd83668b47b693229ee90237b664176bfbeeb887396d6b87903d0"
 }

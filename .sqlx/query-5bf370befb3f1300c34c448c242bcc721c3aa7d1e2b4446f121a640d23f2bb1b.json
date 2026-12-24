@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT public_id AS \"id!\", phase_public_id AS \"phase_id!\", title AS \"title!\", description AS \"description!\",\n                  status AS \"status!\", due_at, updated_at AS \"updated_at!\"\n             FROM public.public_v1_items\n            WHERE CASE WHEN $1 THEN visible_human ELSE visible_bot END\n            ORDER BY updated_at, public_id",
+  "query": "SELECT public_id AS \"id!\", phase_public_id AS \"phase_id!\", title AS \"title!\", description AS \"description!\",\n                  status AS \"status!\", due_at, updated_at AS \"updated_at!\"\n             FROM public.public_v1_items\n            WHERE CASE WHEN $1 THEN visible_human ELSE visible_bot END\n            ORDER BY sort_order, updated_at, public_id",
   "describe": {
     "columns": [
       {
@@ -96,5 +96,5 @@
       true
     ]
   },
-  "hash": "d0a6ee9c2ea6fa4a2e8b971db4a75d55e2c0727dc321226523b07f0fbb200069"
+  "hash": "5bf370befb3f1300c34c448c242bcc721c3aa7d1e2b4446f121a640d23f2bb1b"
 }

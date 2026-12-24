@@ -44,6 +44,8 @@ pub struct Item {
     /// The one date the public sees, when the operator chooses to publish it.
     #[serde(default, with = "content_hub_core::ts::option")]
     pub public_due_at: Option<OffsetDateTime>,
+    /// Its position within the phase on the public roadmap (0 until set; items with equal positions keep the older order).
+    pub sort_order: i32,
     /// When it was created.
     #[serde(with = "content_hub_core::ts")]
     pub created_at: OffsetDateTime,
@@ -81,6 +83,8 @@ pub struct ItemFields {
     pub due_at: Option<OffsetDateTime>,
     /// The date the public sees, if any.
     pub public_due_at: Option<OffsetDateTime>,
+    /// Its position within the phase on the public roadmap.
+    pub sort_order: i32,
 }
 
 impl From<&Item> for ItemFields {
@@ -100,6 +104,7 @@ impl From<&Item> for ItemFields {
             planned_at: i.planned_at,
             due_at: i.due_at,
             public_due_at: i.public_due_at,
+            sort_order: i.sort_order,
         }
     }
 }
@@ -151,8 +156,9 @@ pub async fn insert(conn: &mut PgConnection, f: &ItemFields) -> Result<Item> {
     Ok(sqlx::query_as!(
         Item,
         r#"INSERT INTO hub.roadmap_items (phase_id, key, item_type, internal_title, internal_description, public_title,
-                                          public_description, visible_human, visible_bot, status, planned_at, due_at, public_due_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *"#,
+                                          public_description, visible_human, visible_bot, status, planned_at, due_at, public_due_at,
+                                          sort_order)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *"#,
         f.phase_id,
         f.key,
         f.item_type,
@@ -165,7 +171,8 @@ pub async fn insert(conn: &mut PgConnection, f: &ItemFields) -> Result<Item> {
         f.status,
         f.planned_at,
         f.due_at,
-        f.public_due_at
+        f.public_due_at,
+        f.sort_order
     )
     .fetch_one(conn)
     .await?)
@@ -177,7 +184,7 @@ pub async fn update(conn: &mut PgConnection, id: i64, f: &ItemFields) -> Result<
         Item,
         r#"UPDATE hub.roadmap_items SET phase_id = $2, key = $3, item_type = $4, internal_title = $5, internal_description = $6,
                   public_title = $7, public_description = $8, visible_human = $9, visible_bot = $10, status = $11,
-                  planned_at = $12, due_at = $13, public_due_at = $14
+                  planned_at = $12, due_at = $13, public_due_at = $14, sort_order = $15
             WHERE id = $1 RETURNING *"#,
         id,
         f.phase_id,
@@ -192,7 +199,8 @@ pub async fn update(conn: &mut PgConnection, id: i64, f: &ItemFields) -> Result<
         f.status,
         f.planned_at,
         f.due_at,
-        f.public_due_at
+        f.public_due_at,
+        f.sort_order
     )
     .fetch_one(conn)
     .await?)
@@ -203,13 +211,15 @@ pub async fn upsert(conn: &mut PgConnection, f: &ItemFields) -> Result<Item> {
     Ok(sqlx::query_as!(
         Item,
         r#"INSERT INTO hub.roadmap_items (phase_id, key, item_type, internal_title, internal_description, public_title,
-                                          public_description, visible_human, visible_bot, status, planned_at, due_at, public_due_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                                          public_description, visible_human, visible_bot, status, planned_at, due_at, public_due_at,
+                                          sort_order)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
            ON CONFLICT (key) DO UPDATE SET phase_id = EXCLUDED.phase_id, item_type = EXCLUDED.item_type,
                   internal_title = EXCLUDED.internal_title, internal_description = EXCLUDED.internal_description,
                   public_title = EXCLUDED.public_title, public_description = EXCLUDED.public_description,
                   visible_human = EXCLUDED.visible_human, visible_bot = EXCLUDED.visible_bot, status = EXCLUDED.status,
-                  planned_at = EXCLUDED.planned_at, due_at = EXCLUDED.due_at, public_due_at = EXCLUDED.public_due_at
+                  planned_at = EXCLUDED.planned_at, due_at = EXCLUDED.due_at, public_due_at = EXCLUDED.public_due_at,
+                  sort_order = EXCLUDED.sort_order
            RETURNING *"#,
         f.phase_id,
         f.key,
@@ -223,7 +233,8 @@ pub async fn upsert(conn: &mut PgConnection, f: &ItemFields) -> Result<Item> {
         f.status,
         f.planned_at,
         f.due_at,
-        f.public_due_at
+        f.public_due_at,
+        f.sort_order
     )
     .fetch_one(conn)
     .await?)

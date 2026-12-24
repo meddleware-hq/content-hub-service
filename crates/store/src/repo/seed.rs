@@ -97,7 +97,11 @@ pub async fn apply_seed(tx: &mut PgConnection, seed: &SeedFile, actor: &str, rep
     }
     // Ids by key, so tasks can find their item.
     let mut item_ids = BTreeMap::new();
+    // The last position given in each phase: the public roadmap lists a phase's items in the order of the file.
+    let mut positions: BTreeMap<&str, i32> = BTreeMap::new();
     for i in &seed.items {
+        let position = positions.entry(i.phase.as_str()).or_insert(0);
+        *position += 1;
         let row = items::upsert(
             tx,
             &items::ItemFields {
@@ -115,6 +119,7 @@ pub async fn apply_seed(tx: &mut PgConnection, seed: &SeedFile, actor: &str, rep
                 planned_at: i.planned_at,
                 due_at: i.due_at,
                 public_due_at: i.public_due_at,
+                sort_order: *position,
             },
         )
         .await?;

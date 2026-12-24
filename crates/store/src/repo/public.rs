@@ -75,7 +75,7 @@ pub struct FeedEntry {
     pub updated_at: OffsetDateTime,
 }
 
-/// The roadmap for one audience: phases in order, each with its items (oldest first).
+/// The roadmap for one audience: phases in order, each with its items in their order within the phase (then oldest first).
 pub async fn roadmap(conn: &mut PgConnection, audience: Audience) -> Result<Vec<PublicPhase>> {
     let human = audience == Audience::Human;
     let phases = sqlx::query!(
@@ -93,7 +93,7 @@ pub async fn roadmap(conn: &mut PgConnection, audience: Audience) -> Result<Vec<
                   status AS "status!", due_at, updated_at AS "updated_at!"
              FROM public.public_v1_items
             WHERE CASE WHEN $1 THEN visible_human ELSE visible_bot END
-            ORDER BY updated_at, public_id"#,
+            ORDER BY sort_order, updated_at, public_id"#,
         human
     )
     .fetch_all(&mut *conn)

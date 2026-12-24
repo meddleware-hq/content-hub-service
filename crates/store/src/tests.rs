@@ -105,7 +105,7 @@ async fn migrations_apply_once_and_report_the_version() {
     let Some(db) = TestDb::create().await else { return };
     let pool = db.pool(&db.readonly, Access::ReadOnly);
     assert_eq!(migrate::readiness(&pool).await, Readiness::SchemaBehind(None));
-    assert_eq!(migrate::run(&db.owner).await.expect("first run"), vec![1, 2]);
+    assert_eq!(migrate::run(&db.owner).await.expect("first run"), (1..=SCHEMA_VERSION).collect::<Vec<_>>());
     assert_eq!(migrate::run(&db.owner).await.expect("second run"), Vec::<i64>::new());
     assert_eq!(migrate::schema_version(&pool).await.expect("version"), Some(SCHEMA_VERSION));
     assert_eq!(migrate::readiness(&pool).await, Readiness::Ready);
@@ -118,11 +118,11 @@ async fn racing_migrators_apply_each_migration_once() {
     let (a, b) = tokio::join!(migrate::run(&db.owner), migrate::run(&db.owner));
     let mut applied = a.expect("a").into_iter().chain(b.expect("b")).collect::<Vec<_>>();
     applied.sort();
-    assert_eq!(applied, vec![1, 2], "exactly one of the two applied each migration");
+    assert_eq!(applied, (1..=SCHEMA_VERSION).collect::<Vec<_>>(), "exactly one of the two applied each migration");
     let mut admin = db.admin().await;
     let rows: i64 =
         sqlx::query_scalar("SELECT count(*) FROM public._sqlx_migrations").fetch_one(&mut admin).await.expect("count");
-    assert_eq!(rows, 2);
+    assert_eq!(rows, SCHEMA_VERSION);
 }
 
 /// A schema from a newer build is refused.
@@ -153,7 +153,7 @@ async fn an_edited_migration_is_refused() {
 #[tokio::test]
 async fn the_first_migration_creates_the_data_schema_when_provisioning_did_not() {
     let Some(db) = TestDb::create_variant(DataSchema::LeftToMigration).await else { return };
-    assert_eq!(migrate::run(&db.owner).await.expect("applies"), vec![1, 2]);
+    assert_eq!(migrate::run(&db.owner).await.expect("applies"), (1..=SCHEMA_VERSION).collect::<Vec<_>>());
     let mut owner = db.conn(&db.owner).await;
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM pg_tables WHERE schemaname = 'hub'")
         .fetch_one(&mut owner)
@@ -477,6 +477,7 @@ const PUBLIC_VIEW_COLUMNS: &[(&str, &[&str])] = &[
             "visible_human",
             "visible_bot",
             "updated_at",
+            "sort_order",
         ],
     ),
     ("public_v1_feed_entries", &["public_id", "title", "body_markdown", "published_at", "updated_at"]),
@@ -582,6 +583,69 @@ async fn only_the_public_due_date_is_published() {
             .await
             .expect("item");
     assert!(shown);
+}
+
+/// A seed for the order test: phase `p1` with the given items in that order, then one item in phase `p2`. Each item is
+/// public to people, so the public roadmap shows all of them.
+fn ordered_seed(titles: &[&str]) -> content_hub_core::seed::SeedFile {
+    // One public item per title, keyed by its lower-cased title so a re-import updates the same rows.
+    let item = |title: &str, phase: &str| {
+        serde_json::json!({
+            "key": title.to_lowercase(), "phase": phase, "type": "engineering", "internal_title": title,
+            "internal_description": "", "public_title": title, "public_description": "d",
+            "visible_human": true, "visible_bot": false, "status": "planned"
+        })
+    };
+    let mut items: Vec<serde_json::Value> = titles.iter().map(|t| item(t, "p1")).collect();
+    items.push(item("Other", "p2"));
+    // Two phases, both public to people.
+    let phase = |key: &str, order: i32| {
+        serde_json::json!({
+            "key": key, "order": order, "internal_name": key, "internal_description": "", "public_name": key,
+            "public_description": "", "visible_human": true, "visible_bot": false
+        })
+    };
+    serde_json::from_value(serde_json::json!({
+        "schema_version": 1, "phases": [phase("p1", 1), phase("p2", 2)], "items": items, "tasks": []
+    }))
+    .expect("a valid seed")
+}
+
+/// A seed import writes every item in one transaction, so `updated_at` cannot order them: each phase's items are
+/// numbered in the order of the file and the public roadmap lists them so, and a re-import in another order reorders
+/// them (FU-0366 in the platform workspace).
+#[tokio::test]
+async fn a_seed_import_keeps_each_phases_items_in_the_order_of_the_file() {
+    use crate::repo::public::{self, Audience};
+    use crate::repo::seed::{SeedReport, apply_seed};
+    let db = require_db!();
+    let mut w = db.conn(&db.writer).await;
+    /// The public titles of each phase, as the public roadmap lists them.
+    async fn titles(c: &mut PgConnection) -> Vec<Vec<String>> {
+        let phases = public::roadmap(c, Audience::Human).await.expect("roadmap");
+        phases.iter().map(|p| p.items.iter().map(|i| i.title.clone()).collect()).collect()
+    }
+    // Neither alphabetical nor by id: the file's order.
+    ok(&mut w, "BEGIN").await;
+    apply_seed(&mut w, &ordered_seed(&["Zulu", "Alpha", "Mike"]), "test", &mut SeedReport::default())
+        .await
+        .expect("import");
+    ok(&mut w, "COMMIT").await;
+    let mut r = db.conn(&db.readonly).await;
+    assert_eq!(titles(&mut r).await, vec![vec!["Zulu", "Alpha", "Mike"], vec!["Other"]]);
+    // The positions restart in each phase.
+    let positions: Vec<i32> = sqlx::query_scalar("SELECT sort_order FROM hub.roadmap_items ORDER BY sort_order, key")
+        .fetch_all(&mut w)
+        .await
+        .expect("positions");
+    assert_eq!(positions, vec![1, 1, 2, 3]);
+    // A re-import that moves an item moves it on the public roadmap too.
+    ok(&mut w, "BEGIN").await;
+    apply_seed(&mut w, &ordered_seed(&["Mike", "Zulu", "Alpha"]), "test", &mut SeedReport::default())
+        .await
+        .expect("re-import");
+    ok(&mut w, "COMMIT").await;
+    assert_eq!(titles(&mut r).await, vec![vec!["Mike", "Zulu", "Alpha"], vec!["Other"]]);
 }
 
 /// The feed lists only posted entries on enabled feed targets.
