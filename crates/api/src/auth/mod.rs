@@ -2,17 +2,15 @@
 //!
 //! 1. **CSRF** (state-changing methods): the `X-Content-Hub-Request` header must be present and `Origin` must equal
 //!    the admin origin. A cross-site form or `fetch` without CORS cannot do both. → 403
-//! 2. **Identity**: the `Cf-Access-Jwt-Assertion` header must verify (jwt.rs) against the team's JWKS, which is
-//!    cached and refreshed when a token names an unknown key (at most every 30 s). Missing or invalid → 401.
-//! 3. **Role**: Keto must say the subject is `ContentHub:admin#member`. Cached for 30 s when allowed and 5 s when
-//!    denied. Not a member → 403. Keto unreachable → 503: it fails closed.
-//! 4. The operator's row is refreshed (`users`), and the identity is attached to the request.
+//! 2. **Identity and role**: a session made by the platform's OpenID Connect provider ([`oidc`], routes in [`routes`]); the
+//!    policy decision point (AuthZEN) must say the subject is a member of the console. Missing or expired → 401, not a
+//!    member → 403, the decision point unreachable → 503: it fails closed.
+//! 3. The operator's row is refreshed (`users`), and the identity is attached to the request.
 //!
-//! Two ways to sign in exist side by side while Cloudflare Access is being replaced (`ADMIN_AUTH`, [`AdminAuth`]): the Access token above, or a session made by
-//! the platform's OpenID Connect provider ([`oidc`], routes in [`routes`]), whose role check is the policy decision point instead of Keto.
-//!
-//! A development mode (static JWKS file, static admin list) exists for local work; the configuration loader refuses
-//! it in production (cli/main.rs).
+//! The Cloudflare Access path (`ADMIN_AUTH=access|both`, [`AdminAuth`]) remains for development and tests only, until stage 10 of the identity
+//! migration removes it: the `Cf-Access-Jwt-Assertion` header must verify (jwt.rs) against a JWKS, and the subject must be in a fixed admin
+//! list ([`RoleSource`]). Its production role service went with the Ory stack (D216), so the configuration loader refuses the path in
+//! production (cli/main.rs).
 
 /// Token verification.
 pub mod jwt;
@@ -21,7 +19,7 @@ pub mod oidc;
 /// The `/auth/*` routes of that sign-in.
 pub mod routes;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,7 +27,6 @@ use axum::extract::{Request, State};
 use axum::http::{HeaderMap, Method};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use serde::Deserialize;
 use tokio::sync::{Mutex, RwLock};
 
 use crate::error::ApiError;
@@ -44,10 +41,6 @@ pub const CSRF_HEADER: &str = "x-content-hub-request";
 const JWKS_MIN_REFRESH: Duration = Duration::from_secs(30);
 /// How long a fetched key set is trusted.
 const JWKS_MAX_AGE: Duration = Duration::from_secs(3600);
-/// How long an "is an admin" answer is reused.
-const ROLE_ALLOWED_TTL: Duration = Duration::from_secs(30);
-/// How long a "not an admin" answer is reused (shorter, so a new grant takes effect soon).
-const ROLE_DENIED_TTL: Duration = Duration::from_secs(5);
 /// The largest key set that is read.
 const MAX_JWKS_BYTES: usize = 64 * 1024;
 
@@ -60,11 +53,10 @@ pub enum JwksSource {
     Static(JwkSet),
 }
 
-/// Where roles come from.
+/// Where the Access path's roles come from: only a fixed list, for development and tests. The production source went with the Ory
+/// stack (D216); the path itself goes at stage 10 of the identity migration.
 #[derive(Debug, Clone)]
 pub enum RoleSource {
-    /// Keto's read API, e.g. `http://keto-read.auth.svc:4466`.
-    Keto(String),
     /// Development only: these subjects are admins.
     Static(BTreeSet<String>),
 }
@@ -151,29 +143,20 @@ pub struct Identity {
     pub via: Via,
 }
 
-/// Verifies tokens and looks roles up, caching both.
+/// Verifies tokens (caching the key set) and holds the sign-in paths.
 pub struct Authenticator {
     /// The configuration.
     cfg: AuthConfig,
-    /// The HTTP client for the key and role requests.
+    /// The HTTP client for the key requests.
     http: reqwest::Client,
     /// The cached keys and when they were fetched.
     keys: RwLock<(JwkSet, Option<Instant>)>,
     /// When the keys were last fetched.
     last_refresh: Mutex<Option<Instant>>,
-    /// Recent role answers by subject, with when they were made.
-    roles: Mutex<HashMap<String, (bool, Instant)>>,
     /// Which sign-in paths are accepted.
     mode: AdminAuth,
     /// The OpenID Connect sign-in, when configured (always present for `Both` and `Oidc`).
     oidc: Option<Arc<oidc::Oidc>>,
-}
-
-/// The shape of Keto's answer to a check.
-#[derive(Deserialize)]
-struct KetoCheck {
-    /// Whether the subject has the relation.
-    allowed: bool,
 }
 
 impl Authenticator {
@@ -198,15 +181,7 @@ impl Authenticator {
             JwksSource::Static(k) => (k.clone(), Some(Instant::now())),
             JwksSource::Remote(_) => (JwkSet { keys: Vec::new() }, None),
         };
-        Ok(Arc::new(Authenticator {
-            cfg,
-            http,
-            keys: RwLock::new(keys),
-            last_refresh: Mutex::new(None),
-            roles: Mutex::new(HashMap::new()),
-            mode,
-            oidc,
-        }))
+        Ok(Arc::new(Authenticator { cfg, http, keys: RwLock::new(keys), last_refresh: Mutex::new(None), mode, oidc }))
     }
 
     /// The accepted sign-in paths.
@@ -276,41 +251,10 @@ impl Authenticator {
         Ok(Identity { subject: verified.subject, display_name: verified.display_name, via: Via::Access })
     }
 
-    /// Whether the subject holds the admin role (cached briefly; fails closed).
-    pub async fn is_admin(&self, subject: &str) -> Result<bool, ApiError> {
-        if let Some((allowed, at)) = self.roles.lock().await.get(subject).copied() {
-            let ttl = if allowed { ROLE_ALLOWED_TTL } else { ROLE_DENIED_TTL };
-            if at.elapsed() < ttl {
-                return Ok(allowed);
-            }
-        }
-        let allowed = match &self.cfg.roles {
-            RoleSource::Static(admins) => admins.contains(subject),
-            RoleSource::Keto(base) => {
-                let mut url = url::Url::parse(&format!("{}/relation-tuples/check/openapi", base.trim_end_matches('/')))
-                    .map_err(|_| ApiError::Unavailable("authorisation service misconfigured"))?;
-                url.query_pairs_mut()
-                    .append_pair("namespace", "ContentHub")
-                    .append_pair("object", "admin")
-                    .append_pair("relation", "member")
-                    .append_pair("subject_id", subject);
-                let resp = self
-                    .http
-                    .get(url)
-                    .send()
-                    .await
-                    .map_err(|_| ApiError::Unavailable("authorisation service unavailable"))?;
-                if !resp.status().is_success() {
-                    return Err(ApiError::Unavailable("authorisation service unavailable"));
-                }
-                resp.json::<KetoCheck>()
-                    .await
-                    .map_err(|_| ApiError::Unavailable("authorisation service unavailable"))?
-                    .allowed
-            }
-        };
-        self.roles.lock().await.insert(subject.to_owned(), (allowed, Instant::now()));
-        Ok(allowed)
+    /// Whether the subject is in the Access path's fixed admin list.
+    pub fn is_admin(&self, subject: &str) -> bool {
+        let RoleSource::Static(admins) = &self.cfg.roles;
+        admins.contains(subject)
     }
 }
 
@@ -366,14 +310,14 @@ async fn identify_by_session(
     }
 }
 
-/// The person behind a Cloudflare Access token, when that path is accepted and the header is present. Their role is Keto's.
+/// The person behind a Cloudflare Access token, when that path is accepted and the header is present. Their role comes from the fixed list.
 async fn identify_by_access(auth: &Authenticator, headers: &HeaderMap) -> Result<Option<Identity>, ApiError> {
     if !auth.mode().accepts_access() {
         return Ok(None);
     }
     let Some(token) = headers.get(ACCESS_JWT_HEADER).and_then(|v| v.to_str().ok()) else { return Ok(None) };
     let found = auth.identify(token).await?;
-    if auth.is_admin(&found.subject).await? {
+    if auth.is_admin(&found.subject) {
         Ok(Some(found))
     } else {
         Err(ApiError::Forbidden("not an admin of the content hub"))

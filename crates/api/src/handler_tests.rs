@@ -188,21 +188,11 @@ async fn the_auth_matrix() {
     assert_eq!(e.admin.clone().oneshot(req).await.expect("ok").status(), StatusCode::UNAUTHORIZED);
 }
 
-/// Keto and jwks outages fail closed.
+/// A key-set outage fails closed.
 #[tokio::test]
-async fn keto_and_jwks_outages_fail_closed() {
+async fn a_jwks_outage_fails_closed() {
     let Some(db) = TestDb::migrated().await else { return };
-    // The role lookup points at a closed port: the service must refuse (503), never fall back to "allowed".
-    let keto_down = admin::router(AdminState {
-        db: db.pool(&db.writer, Access::ReadWrite),
-        auth: auth(RoleSource::Keto("http://127.0.0.1:1".into()), JwksSource::Static(jwks("k1"))),
-        ceilings: Ceilings::default(),
-    });
-    assert_eq!(
-        call(&keto_down, "GET", "/api/v1/me", None, Some(ADMIN), false).await.0,
-        StatusCode::SERVICE_UNAVAILABLE
-    );
-    // Same for the key set: a token cannot be verified without it, so the answer is 503, not a pass.
+    // A token cannot be verified without the key set, so the answer is 503, not a pass.
     let jwks_down = admin::router(AdminState {
         db: db.pool(&db.writer, Access::ReadWrite),
         auth: auth(

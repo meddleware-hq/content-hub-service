@@ -8,12 +8,13 @@
 // - this repository's vectors.json is byte-for-byte the published one (D84: the client is its home).
 //
 // No database is needed: both processes start with a pool that cannot connect, so "answers" means anything but
-// 404 (an admin route without an Access token answers 401; a public data route answers 503).
+// 404 (an admin route without a sign-in session answers 401; a public data route answers 503).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { ADMIN_ROUTES, PUBLIC_ROUTES, type Route } from '@meddleware/content-hub-client'
 
 /** The built binary under test (`HUB_BIN`, default: the release build in this repository's `target/`). */
@@ -27,6 +28,13 @@ const base = 18000 + Math.floor(Math.random() * 1000)
 const PUBLIC = `http://127.0.0.1:${base}`
 /** The admin process's address. */
 const ADMIN = `http://127.0.0.1:${base + 1}`
+
+/**
+ * A throwaway OpenID Connect client secret in a file of its own, as the cluster mounts it (the admin process reads the secret only from a
+ * file). Nothing contacts the provider here: it is fetched at the first sign-in.
+ */
+const OIDC_SECRET_FILE = join(mkdtempSync(join(tmpdir(), 'content-hub-contract-')), 'oidc-client-secret')
+writeFileSync(OIDC_SECRET_FILE, 'contract-test-client-secret-not-a-real-one', { mode: 0o600 })
 
 /** The started processes, so the teardown can stop them. */
 const procs: ChildProcess[] = []
@@ -46,11 +54,13 @@ function start(sub: 'public' | 'admin', port: number): ChildProcess {
       ALLOW_INSECURE_DATABASE: '1',
       LISTEN_ADDR: `127.0.0.1:${port}`,
       RUST_LOG: 'warn',
-      // Production settings with example values: nothing is fetched, as no request carries a token.
-      ACCESS_TEAM_DOMAIN: 'https://team.example.org',
-      ACCESS_AUD: 'contract-test',
+      // Production settings with example values, signing in through OpenID Connect (the only production mode): nothing is fetched, as
+      // no request carries a session; the policy decision point is a closed port that is never reached.
       ADMIN_ORIGIN: 'https://hub.example.org',
-      KETO_READ_URL: 'http://127.0.0.1:1',
+      OIDC_ISSUER: 'https://id.example.org/realms/contract',
+      OIDC_CLIENT_ID: 'content-hub',
+      OIDC_CLIENT_SECRET_FILE: OIDC_SECRET_FILE,
+      AUTHZ_URL: 'http://127.0.0.1:1',
       HOME_PAGE_URL: 'https://roadmap.example.org',
       FEEDS_BASE_URL: 'https://feeds.example.org',
     },

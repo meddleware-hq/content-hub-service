@@ -4,7 +4,7 @@ The backend of the content hub: canonical posts, a public roadmap, and a publish
 platform and tracks every publication, automated or manual. One Rust binary with six subcommands, PostgreSQL for
 state. Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-**Status:** the admin API (Cloudflare Access + Keto, CSRF, cursor pagination, audit log, spend ceilings),
+**Status:** the admin API (OpenID Connect sign-in + the policy decision point, CSRF, cursor pagination, audit log, spend ceilings),
 the public API (roadmap for people and for agents, JSON Feed, RSS and Atom, OpenAPI, `llms.txt`/`robots.txt`, ETag
 caching), migrations, the seed import, and the text engine (rendering, counting, segmentation, intent links) that
 validates every payload before it is queued, and the publishing worker (Discord, Telegram, Bluesky, Mastodon, the
@@ -50,11 +50,10 @@ A replacement is published here, in the guides and in the operator's rotation re
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `ADMIN_AUTH` | `access` | `access`, `both` or `oidc`: which sign-in paths are accepted (see docs/ARCHITECTURE.md §4). `oidc` reads no `ACCESS_*` setting |
-| `ACCESS_TEAM_DOMAIN` | — (required unless `ADMIN_AUTH=oidc`) | `https://<team>.cloudflareaccess.com`: the JWT issuer; the JWKS is `{team}/cdn-cgi/access/certs` |
-| `ACCESS_AUD` | — (required unless `ADMIN_AUTH=oidc`) | the Access application's AUD tag |
+| `ADMIN_AUTH` | `oidc` | which sign-in paths are accepted (see docs/ARCHITECTURE.md §4). Production accepts only `oidc`; `access` and `both` (the Cloudflare Access path) are development settings until stage 10 of the identity migration removes them. `oidc` reads no `ACCESS_*` setting |
+| `ACCESS_TEAM_DOMAIN` | — (development, `ADMIN_AUTH=access` or `both`) | `https://<team>.cloudflareaccess.com`: the JWT issuer; the JWKS is `{team}/cdn-cgi/access/certs` |
+| `ACCESS_AUD` | — (same) | the Access application's AUD tag |
 | `ADMIN_ORIGIN` | — (required) | `https://` origin of the admin UI; state-changing requests must carry it as `Origin` |
-| `KETO_READ_URL` | — (required in production, unless `ADMIN_AUTH=oidc`) | Keto's read API; the role is `ContentHub:admin#member@<sub>` |
 | `OIDC_ISSUER` | — (required unless `ADMIN_AUTH=access`) | the provider's issuer URL, exactly as its discovery document names it (`https://`) |
 | `OIDC_CLIENT_ID` | — (same) | this console's client id at the provider |
 | `OIDC_CLIENT_SECRET_FILE` | — (same) | path of the file the client secret is mounted as (never an environment variable) |
@@ -66,7 +65,7 @@ A replacement is published here, in the guides and in the operator's rotation re
 | `SESSION_IDLE_SECS`, `SESSION_ABSOLUTE_SECS` | `3600`, `43200` | session limits (60 to 604800) |
 | `SPEND_CEILING_TOTAL_USD_MICROS` | `0` | the instance ceiling for all external spend per month; runtime caps cannot exceed it |
 | `SPEND_CEILING_PER_PLATFORM_USD_MICROS` | `0` | the instance ceiling per platform per month |
-| `CONTENT_HUB_ENVIRONMENT` | `production` | `development` enables `ACCESS_JWKS_FILE` (a static JWKS) and `CONTENT_HUB_DEV_ADMINS` (comma-separated subjects instead of Keto); production refuses both |
+| `CONTENT_HUB_ENVIRONMENT` | `production` | `development` enables the Access path (`ADMIN_AUTH=access` or `both`) with `ACCESS_JWKS_FILE` (a static JWKS) and `CONTENT_HUB_DEV_ADMINS` (comma-separated subjects, the path's only role source, required for it); production refuses the path |
 
 `worker` reads:
 
@@ -156,7 +155,7 @@ crates/core       pure logic: enumerations, state machines, identifiers, platfor
 crates/store      PostgreSQL: settings, migrations (migrations/), the test harness; all SQL lives here
 crates/publish    platform publishers: the checked HTTP client, one sender per platform, the Walrus publisher client (`BlobStore`)
 crates/worker     the publishing worker: claim, send, finish, janitor, metrics, alerts
-crates/api        the admin and public routers, route tables, OpenAPI, Access/Keto/CSRF middleware
+crates/api        the admin and public routers, route tables, OpenAPI, sign-in (OpenID Connect + AuthZEN) and CSRF middleware
 crates/cli        the `content-hub` binary
 seed/             the generic platform definitions (embedded)
 schema/           the public JSON Schema of an instance roadmap seed

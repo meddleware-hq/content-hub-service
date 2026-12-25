@@ -3,7 +3,7 @@
 ## Scope
 
 The `content-hub-service` source and image (`content-hub` binary: `admin`, `public`, `worker`, `migrate`, `seed`,
-`export-snapshot`). Out of scope: Cloudflare Access, the identity provider (Keto), the platforms posted to, the
+`export-snapshot`). Out of scope: Cloudflare Access, the identity provider (Keycloak) and the policy decision point (OpenFGA), the platforms posted to, the
 database tier and the cluster, and the client and UI packages (see their own policies).
 
 ## Security model
@@ -12,10 +12,12 @@ database tier and the cluster, and the client and UI packages (see their own pol
    only the public views (no table of schema `hub`, no write, no temporary tables); internal fields cannot reach a
    public response even through a bug. Only the `migrate` Job can change the schema. The admin process's writer role
    has no DDL and cannot truncate; the audit log and spend ledger are append-only.
-2. **Admin access is checked twice.** Cloudflare Access gates the admin host; the backend verifies the Access JWT
-   (signature, audience, issuer, expiry) on every request and requires a Keto role; state-changing requests also need a
-   CSRF header and a same-origin `Origin`. Keto being unreachable fails closed (503); the development verifier (a
-   static JWKS and admin list) is refused unless the process is explicitly started as `development`.
+2. **Admin access is checked on every request.** The backend requires a session made by the platform's OpenID Connect
+   provider (authorization code with PKCE, the ID token's signature, audience, issuer and expiry verified) and asks the
+   policy decision point (AuthZEN) whether the subject is a member of the console; state-changing requests also need a
+   CSRF header and a same-origin `Origin`. The decision point being unreachable fails closed (503). The Cloudflare Access
+   path (a static JWKS and admin list) is refused unless the process is explicitly started as `development`, and goes at
+   stage 10 of the identity migration.
 3. **At-most-once publishing.** A send is marked `sending` and committed before the external call; an uncertain send
    becomes `unknown` and is never retried automatically; the database refuses a second live instance of a post on the
    same target. Nothing is sent unless the worker runs with `PUBLISHING_LIVE=1` and the target is marked live
@@ -37,7 +39,7 @@ database tier and the cluster, and the client and UI packages (see their own pol
    A leaked signer can forge snapshots (rotate and publish a notice); it cannot move money.
 8. **Least privilege at run time.** Distroless image, nonroot (65532), no shell, read-only root filesystem, no
    capabilities; Rust with no `unsafe`. The namespace denies ingress and egress by default and allows only the database,
-   Keto, the Access JWKS host, the Walrus publisher and the platform API hosts.
+   the identity provider and the policy decision point, the Walrus publisher and the platform API hosts.
 
 ## Supported versions
 

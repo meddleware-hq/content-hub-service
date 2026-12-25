@@ -9,7 +9,7 @@
 #   - before the migrate Job ran, `public` and `admin` answer /healthz 200 and /readyz 503 (schema behind);
 #   - `migrate` as the owner exits 0, twice (idempotent);
 #   - afterwards both answer /readyz 200; `public` serves its routes and 404s every admin route; `admin` 404s
-#     the public routes and refuses its own without an Access token (401);
+#     the public routes and refuses its own without a sign-in session (401);
 #   - `migrate` with an application role's credentials fails (no DDL privilege);
 #   - `seed` (the generic platform definitions) as the writer exits 0, twice; as the read-only role it fails;
 #   - `worker` answers its probes (not ready before the migration), serves /metrics (dry-run by default:
@@ -93,9 +93,14 @@ common=(--network host --read-only --cap-drop ALL --security-opt no-new-privileg
   -v "${pgdir}/certs/ca.crt:/etc/postgres-ca/ca.crt:ro" -e DB_POOL_SIZE=2)
 # Production settings with example values (no request below carries an Access token, so nothing is fetched).
 public_env=(-e HOME_PAGE_URL=https://roadmap.example.org -e FEEDS_BASE_URL=https://feeds.example.org)
-# The same for the admin process; the role lookup points at a closed port, which is never reached here.
-admin_env=(-e ACCESS_TEAM_DOMAIN=https://team.example.org -e ACCESS_AUD=smoke -e ADMIN_ORIGIN=https://hub.example.org
-  -e KETO_READ_URL=http://127.0.0.1:1)
+# The same for the admin process, signing in through OpenID Connect (the only production mode): nothing is fetched until the first
+# sign-in, so the provider's address is an example and the policy decision point a closed port, neither reached here. The client
+# secret is a throwaway value in a file, as the cluster mounts it; world-readable so the non-root container user can read it.
+printf '%s' "smoke-test-client-secret-not-a-real-one" > "${pgdir}/oidc-client-secret"
+chmod 0644 "${pgdir}/oidc-client-secret"
+admin_env=(-e ADMIN_ORIGIN=https://hub.example.org -e OIDC_ISSUER=https://id.example.org/realms/smoke -e OIDC_CLIENT_ID=content-hub
+  -e OIDC_CLIENT_SECRET_FILE=/etc/content-hub/oidc-client-secret -e AUTHZ_URL=http://127.0.0.1:1
+  -v "${pgdir}/oidc-client-secret:/etc/content-hub/oidc-client-secret:ro")
 
 # Request a path on a local port and fail the run unless the status is the one expected.
 expect() { # expect <port> <method> <path> <status>

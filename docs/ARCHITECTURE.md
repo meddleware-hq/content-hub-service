@@ -37,10 +37,10 @@ has internal wording and separate public wording, and two visibility flags (`vis
 | HTTP | axum 0.8 + tower | Routing and extractors for about 45 routes; tower layers for limits and timeouts |
 | Database access | SQLx 0.9 (Postgres only), compile-time-checked queries with offline metadata in `.sqlx/`, rustls on ring, `verify-full` only | A CRUD schema of 18 tables with many queries: the compiler checks every query against the migrated schema. sui-indexer uses tokio-postgres instead because it has a handful of hand-tuned queries with plan tests and no CRUD; both use rustls with ring (one TLS stack). SQLx 0.9 also refuses dynamic SQL unless wrapped in `AssertSqlSafe`, which makes every dynamic statement visible in review |
 | OpenAPI | utoipa 6: schemas from the request and response types; paths built from the route tables (`routes.rs`) | One route list drives the routers, the documents, the client's tables and the contract job; a test fails if a route is undocumented. Served at both prefixes |
-| Outbound HTTP (JWKS, Keto) | reqwest 0.13 with `rustls-no-provider`; the binary installs ring as the process-wide provider | Keeps one TLS and crypto stack (ring); no aws-lc-rs |
+| Outbound HTTP (the identity provider, the policy decision point, JWKS) | reqwest 0.13 with `rustls-no-provider`; the binary installs ring as the process-wide provider | Keeps one TLS and crypto stack (ring); no aws-lc-rs |
 | Seed format | YAML (serde-saphyr) or JSON, validated by `content_hub_core::seed` before anything is written | The operator writes YAML by hand; serde-saphyr is maintained and has no `unsafe-libyaml` dependency |
 | Time | time | SQLx, utoipa and the feeds share one date type (`OffsetDateTime`); `content_hub_core::ts` writes it as RFC 3339 in UTC exactly as chrono did |
-| Admin authentication | Cloudflare Access in front; the backend verifies the Access JWT itself behind an `IdentityVerifier` port; roles from Keto (§4) | The platform has no login UI of its own yet; Access is the fleet's admin gate. The port lets a self-hosted OIDC login replace Access without touching handlers |
+| Admin authentication | A session from the platform's OpenID Connect provider (the admin process is a confidential client) and console membership from the policy decision point over AuthZEN (§4); the Access JWT path stays for development until stage 10 | The browser never holds a token; one provider and one decision point for the fleet's consoles. Handlers see only the identity the middleware attaches, never how it was obtained |
 | JWT verification | RS256 checked with ring's RSA verifier against the team JWKS | `jsonwebtoken` 11 offers only aws-lc-rs (a second crypto stack) or RustCrypto `rsa` (advisory RUSTSEC-2023-0071 fails cargo-deny) |
 | Process split | `admin`, `public`, `worker` Deployments; `migrate`, `seed` Jobs; `export-snapshot` CronJob — one binary | Least privilege per process (§3, §6); one image to build, sign and pin |
 | Database roles | owner (`migrate`), writer (`admin`, `worker`, `seed`, `export-snapshot`), read-only (`public`) | The writer has DML on schema `hub` and no DDL; the read-only role can read only the public views. The `writer` record type is a change to the platform's database tier (§6 "Roles") |
@@ -49,7 +49,7 @@ has internal wording and separate public wording, and two visibility flags (`vis
 | Frontends | Vue 3 + Vite + `@meddleware/ui`, served by static-server | Fleet pattern; same-origin `/api` and `/public/v1`, no CORS |
 | Snapshot | Canonical JSON of both public roadmaps, signed with a Sui personal-message signature (Ed25519, BLAKE2b-256; checked against `@mysten/sui` in CI), stored on Walrus through an internal publisher (`BlobStore` port; HS256 tokens bound to the exact epochs and size). The signer holds nothing spendable; mainnet is off unless explicitly allowed. [docs/SNAPSHOT.md](SNAPSHOT.md) | Anyone can verify it without trusting the operator's servers; no TypeScript SDK in a backend; a leaked signer forges snapshots, never moves funds (ADR-0007) |
 | Media | Not in version 1; later presigned URLs on S3-compatible storage | No uploads means no file-handling surface yet |
-| Network | Own namespace, default-deny ingress and egress; egress only to PostgreSQL, Keto (read), the Access JWKS host, the Walrus publisher and the platform API hosts (by FQDN) | A compromised process cannot reach anything else |
+| Network | Own namespace, default-deny ingress and egress; egress only to PostgreSQL, the identity provider, the policy decision point, the Walrus publisher and the platform API hosts (by FQDN) | A compromised process cannot reach anything else |
 | Cost caps | Layered caps, metered before the action (below) | An operator without a budget must not be able to overspend by misconfiguration |
 | Licence | 0BSD | Fleet licence; reusable by any operator |
 | Publishing code layout | Request bodies and reply classification per platform are pure (`core::platform`); HTTP in `content-hub-publish`; the loop in `content-hub-worker` | Every platform rule is unit-tested without a network; the worker crate is the only one that joins the database to the network |
@@ -111,26 +111,31 @@ ingress routes `/api/` anywhere but `hub.`.
 
 ## 4. Admin authentication and authorisation
 
+Production signs in only through the platform's identity provider ("Sign-in through the platform's identity provider" below; `ADMIN_AUTH=oidc`, the
+default). The Cloudflare Access path described first is a development setting: its production role service went with the Ory stack (D216 in the
+platform workspace), so the configuration loader refuses `ADMIN_AUTH=access` and `both` unless the process is started as `development`, and stage 10
+of the identity migration removes the path.
+
 - **At the edge:** a Cloudflare Access application on `hub.` (deny by default, the operator's identity, MFA), and the
   tunnel's `originRequest.access` check, so a request without a valid Access token never reaches the origin.
 - **In the backend, on every `/api` request** (not only trusting the edge): the `Cf-Access-Jwt-Assertion` header is
   verified — RS256 against the team JWKS (`https://<team>.cloudflareaccess.com/cdn-cgi/access/certs`, cached, refreshed
   on an unknown `kid`), `aud` equal to the application's AUD tag, `iss` equal to the team domain, `exp` and `nbf` with a
   small clock-skew bound. Missing or invalid → **401**.
-- **Authorisation:** the JWT `sub` must hold `ContentHub:admin#member@<sub>` in Keto (checked through Keto's read
-  API, cached briefly). Not a member → **403**. Keto unreachable → **503** (fail closed).
+- **Authorisation (Access path):** the JWT `sub` must be in the fixed admin list (`CONTENT_HUB_DEV_ADMINS`, required for the path). Not on it →
+  **403**. The key set unreachable → **503** (fail closed).
 - **CSRF:** every state-changing request needs the custom header `X-Content-Hub-Request` and an `Origin` equal to the
   admin host; otherwise **403**. A cross-site form cannot set the header.
 - **Session (Access path):** Access holds it; the UI holds no token. `GET /api/v1/me` returns the display name and `via: "access"`; logout is a link to
   `/cdn-cgi/access/logout`. `hub.users` keeps only the subject, a display name and first/last-seen times.
-- **Development:** a dev verifier with a test JWKS behind an explicit environment flag, refused when the production
-  configuration (team, AUD) is set.
+- **Development:** the whole Access path, with a test JWKS (`ACCESS_JWKS_FILE`) or the team's, behind `CONTENT_HUB_ENVIRONMENT=development`.
 
 ### Sign-in through the platform's identity provider (stage 6 of the identity migration)
 
 Access is being replaced platform-wide by a self-hosted OpenID Connect provider (Keycloak; the platform's `docs/auth/CONSOLE_SIGNIN.md` is the design). The admin
 process is the **confidential client** (a backend for the browser console), so the browser never holds a token. `ADMIN_AUTH` chooses the accepted paths:
-`access` (default: nothing changes), `both` (a live session is preferred, the Access token still works) and `oidc` (only sessions; no `ACCESS_*` setting is read).
+`oidc` (the default and the only mode production accepts: only sessions; no `ACCESS_*` setting is read), and for development `access` and `both` (a live session
+is preferred, the Access token still works).
 
 - **`GET /auth/login`:** records a sign-in (hashes of the `state`, of a binding value, the `nonce` and the PKCE verifier; `hub.login_attempts`), sets the `__Host-hub-login`
   cookie (`Secure`, `HttpOnly`, `SameSite=Lax`, ten minutes) and redirects to the provider with `acr_values=phr`, `code_challenge_method=S256`.
@@ -405,7 +410,7 @@ The operator's view (platforms, credentials, going live, egress) is [PUBLISHING.
 | Threat | Control |
 | --- | --- |
 | A request reaching the origin without Access | tunnel `originRequest.access`; the backend verifies the JWT itself on every `/api` request |
-| A stolen or replayed JWT | short Access token lifetime, `exp`/`nbf`/`aud`/`iss` checks, Access session revocation; Keto membership checked per request (cached briefly) |
+| A stolen or replayed JWT | short Access token lifetime, `exp`/`nbf`/`aud`/`iss` checks, Access session revocation; console membership asked of the decision point per request (cached briefly) |
 | CSRF | custom header + `Origin` check on every state-changing route; Access cookie `SameSite=Lax` |
 | Public over-exposure | the public process runs as a role that can read only the `public_v1_*` views; the views' columns are pinned by a test; public identifiers are random UUIDs |
 | The public process reaching admin routes | separate router and state types; route-table tests; ingress routes per host; contract job |

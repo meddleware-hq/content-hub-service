@@ -184,10 +184,15 @@ fn development() -> Result<bool, CliError> {
     }
 }
 
-/// Which sign-in paths the admin process accepts (`ADMIN_AUTH`: `access`, `both` or `oidc`; `access` when unset, which is what ran before the migration).
+/// Which sign-in paths the admin process accepts (`ADMIN_AUTH`: `access`, `both` or `oidc`; `oidc` when unset, the only one production accepts).
 fn admin_auth() -> Result<AdminAuth, CliError> {
-    match env("ADMIN_AUTH") {
-        None => Ok(AdminAuth::Access),
+    parse_admin_auth(env("ADMIN_AUTH"))
+}
+
+/// The rule of [`admin_auth`] on a value, apart from the process-wide environment so it can be tested.
+fn parse_admin_auth(value: Option<String>) -> Result<AdminAuth, CliError> {
+    match value {
+        None => Ok(AdminAuth::Oidc),
         Some(v) => AdminAuth::parse(&v)
             .ok_or_else(|| CliError::Setting(format!("ADMIN_AUTH {v:?} must be access, both or oidc"))),
     }
@@ -275,10 +280,22 @@ fn oidc_config(admin_origin: &str, dev: bool) -> Result<OidcConfig, CliError> {
     })
 }
 
-/// The admin process's access configuration (Cloudflare Access; not needed when only OpenID Connect is accepted).
+/// Whether a mode may open the Cloudflare Access path. Its production role service went with the Ory stack (D216), so in production
+/// the path could only refuse everyone or be configured around; it stays for local work until stage 10 of the identity migration removes it.
+fn access_path_allowed(mode: AdminAuth, dev: bool) -> Result<(), CliError> {
+    if mode.accepts_access() && !dev {
+        return Err(CliError::Setting(
+            "ADMIN_AUTH=access and both are development settings (the Access path has no role service in production); use oidc".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// The admin process's access configuration (Cloudflare Access, development only; not needed when only OpenID Connect is accepted).
 fn auth_config(mode: AdminAuth) -> Result<AuthConfig, CliError> {
     // Development relaxes only where the keys and roles come from; it never skips verification.
     let dev = development()?;
+    access_path_allowed(mode, dev)?;
     // Only OpenID Connect: no Access setting is read, so a deployment that has dropped them does not fail to start.
     if !mode.accepts_access() {
         let admin_origin = required("ADMIN_ORIGIN")?;
@@ -295,12 +312,6 @@ fn auth_config(mode: AdminAuth) -> Result<AuthConfig, CliError> {
     // The two development-only settings: a local key set instead of the remote one, and a fixed list of admins.
     let dev_jwks = env("ACCESS_JWKS_FILE");
     let dev_admins = env("CONTENT_HUB_DEV_ADMINS");
-    // Production refuses them outright, so a leftover development setting cannot weaken a live deployment.
-    if !dev && (dev_jwks.is_some() || dev_admins.is_some()) {
-        return Err(CliError::Setting(
-            "ACCESS_JWKS_FILE and CONTENT_HUB_DEV_ADMINS are development settings; production refuses them".into(),
-        ));
-    }
     let jwks = match dev_jwks {
         Some(path) => {
             let text = std::fs::read_to_string(&path)
@@ -312,13 +323,12 @@ fn auth_config(mode: AdminAuth) -> Result<AuthConfig, CliError> {
         // Without a local file the keys are fetched from the access provider's certificate path.
         None => JwksSource::Remote(format!("{team}/cdn-cgi/access/certs")),
     };
-    let roles = match dev_admins {
-        Some(list) => RoleSource::Static(
-            list.split(',').map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect::<BTreeSet<_>>(),
-        ),
-        // Without a fixed list, roles come from Keto, and its read address is then required.
-        None => RoleSource::Keto(required("KETO_READ_URL")?),
-    };
+    // The fixed admin list is the Access path's only role source, so it is required.
+    let list = dev_admins
+        .ok_or_else(|| CliError::Setting("CONTENT_HUB_DEV_ADMINS is required for ADMIN_AUTH=access or both".into()))?;
+    let roles = RoleSource::Static(
+        list.split(',').map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect::<BTreeSet<_>>(),
+    );
     Ok(AuthConfig { issuer: team, audience, jwks, roles, admin_origin })
 }
 
@@ -423,7 +433,7 @@ async fn run(cli: Cli) -> Result<(), CliError> {
         }
         // The admin process holds the writer role and the instance's spend ceilings.
         Command::Admin => {
-            // Which sign-in paths this process accepts; `access` when unset.
+            // Which sign-in paths this process accepts; `oidc` when unset.
             let mode = admin_auth()?;
             let cfg = auth_config(mode)?;
             let ceilings = admin::Ceilings {
@@ -923,6 +933,21 @@ mod tests {
         let cfg = content_hub_worker::snapshot::ExportConfig::for_network("mainnet").expect("cfg");
         assert_eq!(cfg.epochs, 2);
         assert!(content_hub_worker::snapshot::ExportConfig::for_network("devnet").is_err());
+    }
+
+    /// `ADMIN_AUTH`: unset means OpenID Connect; production refuses the Access path (`access`, `both`), development keeps it until stage 10.
+    #[test]
+    fn production_signs_in_only_through_openid_connect() {
+        assert_eq!(parse_admin_auth(None).expect("unset"), AdminAuth::Oidc);
+        assert_eq!(parse_admin_auth(Some("oidc".into())).expect("oidc"), AdminAuth::Oidc);
+        assert!(parse_admin_auth(Some("none".into())).is_err(), "an unknown mode is refused");
+        // Production: only the OpenID Connect mode passes.
+        assert!(access_path_allowed(AdminAuth::Oidc, false).is_ok());
+        assert!(access_path_allowed(AdminAuth::Access, false).is_err());
+        assert!(access_path_allowed(AdminAuth::Both, false).is_err());
+        // Development: the Access path may still be opened for local work.
+        assert!(access_path_allowed(AdminAuth::Access, true).is_ok());
+        assert!(access_path_allowed(AdminAuth::Both, true).is_ok());
     }
 
     /// The seed flags: a plan needs a file and cannot also be an import or a check; an import may name a digest and

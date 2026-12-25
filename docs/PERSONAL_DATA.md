@@ -25,7 +25,7 @@ The hub's signed Walrus snapshots contain only public roadmap text, never people
 
 ## Who can see it
 
-Only signed-in admins (Access, a Keto role, CSRF) through the admin API; the public process runs as a role that cannot read any
+Only signed-in admins (an OpenID Connect session, console membership from the policy decision point, CSRF) through the admin API; the public process runs as a role that cannot read any
 `hub` table. Database access beyond that is the operator's (the owner, the backup role, superusers).
 
 ## Erasing a person

@@ -75,7 +75,7 @@ scripts/check-docs.mjs --report content-hub-service` (in the workspace repositor
 | `content-hub-core` | none (pure: no async runtime, network or database) | enumerations, state machines, identifiers, platform definitions, seed validation, the seed plan, the text engine, delivery decisions, per-platform request and reply rules, the public-address rules |
 | `content-hub-store` | core | every SQL statement, migrations, connection settings, test harness |
 | `content-hub-publish` | core | the checked HTTP client; one sender per platform (I/O) |
-| `content-hub-api` | core, store | the two routers, route tables, OpenAPI, probes, sign-in (Access JWT + Keto, or an OIDC session + AuthZEN via `meddleware-identity`, `ADMIN_AUTH`), CSRF |
+| `content-hub-api` | core, store | the two routers, route tables, OpenAPI, probes, sign-in (an OIDC session + AuthZEN via `meddleware-identity`; the Access JWT path, development only until stage 10, `ADMIN_AUTH`), CSRF |
 | `content-hub-worker` | core, store, publish, api (probes) | claim, send, finish, janitor, metrics, alerts; `snapshot` (the export) |
 | `content-hub` (`crates/cli`) | all | subcommands, configuration from the environment, signals |
 
@@ -123,8 +123,8 @@ the three production roles (`crates/store/src/testdb.rs`); without the variable 
   (content, determinism, the interval and renewal rules, a failed store records nothing, the lock), no internal wording in
   the signed bytes; the publisher client against a mock (raw body, token bound to the blob, refusals).
 - **api** — route exposure (each router answers its table and 404s the other's; public refuses write methods), probes,
-  the auth matrix (no token / bad aud, iss, exp / unknown key → 401; non-member → 403; bad CSRF or Origin → 403; Keto
-  down → 503), handlers against a real database (CRUD, the task and instance transitions, enqueue validation, the
+  the auth matrix (no token / bad aud, iss, exp / unknown key → 401; non-member → 403; bad CSRF or Origin → 403; the key set
+  or the decision point down → 503), handlers against a real database (CRUD, the task and instance transitions, enqueue validation, the
   audit log), public DTO key snapshots (no internal field), ETag/304, URL validation, the OpenAPI covering every route,
   paid enqueue under and over the caps, re-queue re-validation, the host rules for worker-called URLs, the stop
   switch.

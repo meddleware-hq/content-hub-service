@@ -10,8 +10,17 @@
 
 ### Changed
 
+- `ADMIN_AUTH` defaults to `oidc`, and production accepts only `oidc`: `access` and `both` now stop the admin process at startup unless
+  `CONTENT_HUB_ENVIRONMENT=development`, where the Access path keeps working with its fixed admin list (`CONTENT_HUB_DEV_ADMINS`, now required for it)
+  until stage 10 of the identity migration removes it. Tested in the CLI (`production_signs_in_only_through_openid_connect`).
+- The smoke test and the client contract start the admin process with OpenID Connect settings (example values; nothing is fetched).
 - An import writes only the rows that change. Before, every row was rewritten, so a re-import that changed nothing still moved every `updated_at`, and with it the public roadmap's `updated_at` and the next signed snapshot (a new paid Walrus store the next morning).
 - A re-import keeps a recurring task's `next_review_at` unless its interval changes (before, every import postponed every review), and a task whose only change is a dependency or a platform keeps its row.
+
+### Removed
+
+- The Keto role source of the Cloudflare Access sign-in path (`KETO_READ_URL`): the platform's Ory stack, and the role tuples it held, were deleted
+  (workspace D216, FU-0381). The live console has signed in through OpenID Connect and the policy decision point since 2026-12-24.
 
 ## [0.0.17] - 2026-12-24
 
