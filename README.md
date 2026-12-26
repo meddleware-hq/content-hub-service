@@ -19,7 +19,8 @@ page with this one and with the one in the Meddleware guides (docs site, "Status
 
 | Network | Signer (`content-hub-snapshot`) | Since |
 | --- | --- | --- |
-| Sui testnet | `0xbc02c5722a12687bee72c284f4683ff50c063a29e1b44884316a02cc2fd6ecbb` | 2026-10-30 |
+| Sui testnet | `0xbc02c5722a12687bee72c284f4683ff50c063a29e1b44884316a02cc2fd6ecbb` | 2026-10-30, until the second key's first snapshot |
+| Sui testnet | `0x29591c44d019b0fe390fef700af3145f4dcdda9f9e7cc00448ee14de7af837b7` | published 2026-12-26; signs once the platform's server has been rebuilt |
 
 A replacement is published here, in the guides and in the operator's rotation record before the first snapshot signed with it.
 

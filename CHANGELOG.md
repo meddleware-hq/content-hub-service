@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- README: the second testnet snapshot signer's address is published before its first use (planned key replacement at the 2026-12 rebuild). No change to the image.
+
 ## [0.0.18] - 2026-12-25
 
 ### Added
