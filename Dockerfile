@@ -15,7 +15,7 @@
 # (`skopeo inspect --format '{{.Digest}}' docker://<image>:<tag>`).
 # =============================================================================
 
-FROM docker.io/library/rust:1-slim@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS chef
+FROM docker.io/library/rust:1-slim@sha256:80ef3a39857119e38e07dec5b547e64e0834a0454a94786fd3b4addf82d18f97 AS chef
 RUN cargo install cargo-chef --version 0.1.78 --locked
 WORKDIR /src
 
